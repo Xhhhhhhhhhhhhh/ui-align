@@ -38,10 +38,13 @@ Before capturing or diffing, verify you have all four items below. If any requir
 3. **Target Platform, Page & State (目标平台、页面与状态)**:
    - Clarify the runtime platform: **Web / H5**, **WeChat Mini Program (微信小程序 — 原生 / Taro / uni-app)**, or **Mobile/Desktop App**.
    - Target URL / page path / route (e.g. `http://localhost:5173/dashboard` or `pages/order/detail`), plus any required interaction state (logged-in state, active tab, opened modal/drawer, expanded accordion, error state).
-4. **Screenshot Tool Selection (截图工具判断)**:
-   - **First**, check if your current Agent runtime or project already provides a screenshot capability suited for the target platform (e.g., Agent built-in browser tool, Chrome DevTools MCP, Playwright/Puppeteer for Web; WeChat DevTools CLI / `miniprogram-automator` / simulator screenshot for 微信小程序). **If yes, prefer that tool.**
-   - **If on Web/H5 and no browser/screenshot tool is available**, use our built-in fallback command: `npx -y @xh36/ui-align capture <url> -o <actual.png> --design <design.png>` (supports `--selector <css>` for single-module capture).
+4. **Screenshot Tool & Real Runtime Priority (截图工具与真实运行时优先)**:
+   - **Real Runtime First**: Always capture the **real rendered page** (live Web/H5 dev server with `page.route` / MSW mocks, or real WeChat Mini Program via WeChat DevTools / `miniprogram-automator` / user-provided simulator screenshot) rather than fabricating a standalone static HTML file.
+   - **Request Network / External Permissions When Needed**: If capturing the real page, loading remote CDN icons/fonts, or connecting to local WeChat DevTools requires network or unsandboxed access, **explicitly request permission (or ask the user)** instead of silently staying offline and slicing icons/photos out of the design mockup to compare against itself!
+   - **First**, check if your current Agent runtime or project already provides a screenshot capability suited for the target platform (Agent built-in browser tool, Chrome DevTools MCP, Playwright/Puppeteer for Web; WeChat DevTools CLI / `miniprogram-automator` / simulator screenshot for 微信小程序). **If yes, prefer that tool.**
+   - **If on Web/H5 and no browser/screenshot tool is available**, use our built-in fallback command: `ui-align capture <url> -o <actual.png> --design <design.png>` (supports `--selector <css>` for single-module capture).
    - **If the user already captured or provided both PNGs** (common for 微信小程序真机/模拟器或原生 App), skip capture and go straight to cropping (if module) / `ui-align diff`.
+   - **No Silent Synthetic Fallbacks**: Never silently substitute a hand-written static HTML preview or crop icons/photos from the design image as mock assets without telling the user first. Only fall back to compiled-CSS static preview if the real runtime cannot be started AND you explicitly disclose every limitation to the user.
 5. **Content Consistency Check (内容一致性核对)**:
    - Compare dynamic content visible in the design mockup against the live page: text copy, list item count, numbers/prices, dates/timestamps, avatars/images, chart values, badges, and language/locale.
    - If content differs, **plan a non-invasive Mock strategy** (see Section 2 & [references/mock-alignment.md](./references/mock-alignment.md)) before taking the screenshot.

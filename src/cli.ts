@@ -18,7 +18,7 @@ program
   .description(
     'Cross-agent Skill + CLI for visual UI fidelity comparison (Red = Design, Blue = Actual)'
   )
-  .version('0.1.2');
+  .version('0.1.3');
 
 program
   .command('diff <design> <actual>')

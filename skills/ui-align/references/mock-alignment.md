@@ -87,9 +87,11 @@ If the page renders static/server-side data that cannot be intercepted via netwo
 
 ---
 
-## 3. Handling Images & Avatars When Exact Assets Are Unavailable
-- If the exact photo from the design is not available in the repo, match the **exact aspect ratio and container dimensions** (and ideally a similar average tone via inline SVG/solid placeholder or cropped asset) so the surrounding layout, border-radius, and borders still align cleanly.
-- When interpreting the diff afterwards, ignore the interior pixel noise of placeholder photos and focus on the container's position, size, and border-radius.
+## 3. Handling Remote CDN Assets, Fonts & Sandboxed Network Limits
+
+- **Prefer real CDN icons & fonts over cutting assets out of the design**: If the target component loads remote CDN icons (e.g. stars, info badges, avatars) or remote `@font-face` files, **request network access / user approval** so the real assets load during capture. Slicing icons directly from the design image hides real padding, transparency, or aspect-ratio bugs in the actual CDN PNGs!
+- **Only use placeholders when exact photo content is genuinely dynamic** (e.g., user-uploaded review photos or dynamic banners): match the **exact aspect ratio and container dimensions** (and ideally a similar average tone via inline SVG/solid placeholder), and ignore interior photo noise while verifying container position, size, gaps, and border-radius.
+- **Never silently fabricate a static HTML replica** pretending to be a real Mini Program or H5 runtime capture. If real runtime capture (e.g., connecting to WeChat DevTools or starting the H5 dev server) is blocked, ask the user whether to grant DevTools/network access or send a simulator screenshot before falling back to a compiled-CSS preview.
 
 ---
 
