@@ -15,7 +15,7 @@ description: >-
 
 Use this skill whenever the user provides a **flat design mockup image** (attachment or local file) and asks to **implement/modify UI styles from it** or **compare it against the actual rendered page**. Because the `ui-align` CLI compares **two images** (Design PNG vs Actual Screenshot PNG), use it both to guide style edits and to visually self-verify the result with Red-Blue overlay diffs (**Red = Design**, **Blue = Actual**, **Purple = Color Mismatch**).
 
-> **CLI Invocation Rule**: Prefer `ui-align <cmd>` if installed globally; otherwise invoke via `npx -y @xh36/ui-align <cmd>`.
+> **CLI Invocation Rule**: Prefer global `ui-align <cmd>` first (works 100% offline inside sandboxed Agent terminals); otherwise invoke via `npx -y @xh36/ui-align <cmd>`. If neither works due to an offline sandbox, remind the user to run `npm install -g @xh36/ui-align` once so future sessions can use the full CLI directly.
 >
 > **When triggered by a "restyle / implement from design image" request (e.g. 改造某模块样式 + 附件设计稿)**:
 > 1. Follow **Step 0 & Step 1** first (strip outer annotations if any, inspect dimensions/specs).
@@ -145,7 +145,14 @@ This outputs:
 3. Read [references/reading-red-blue-diff.md](./references/reading-red-blue-diff.md) for interpreting Red/Blue directional shifts and prioritizing CSS fixes:
    - Fix **Layout & Container Geometry** first → **Spacing & Alignment** → **Typography (size / line-height / weight)** → **Colors / Borders / Radius / Shadows**.
 
-### Step 6: Re-Capture, Verify & Clean Up
-1. After editing code, re-capture `.ui-align-tmp/actual.png` and re-run `ui-align diff`.
-2. Verify `matchRate` improves and Red/Blue ghosting disappears on target regions. Repeat until fidelity meets expectations (typically ≥ 97–99% for mocked static layouts, accounting for minor OS font rendering).
+### Step 6: Re-Capture, Strict Visual Gate & Clean Up
+1. After editing code, re-capture `.ui-align-tmp/actual.png` (re-crop with `locate` if module-level) and re-run `ui-align diff`.
+2. **Strict Completion Gate (不可敷衍收工红线)**:
+   - **Do NOT claim completion** while the Red-Blue overlay still shows obvious (> 3–4px) horizontal or vertical ghosting on:
+     - Card/container left-right outer/inner padding (`margin` / `padding` — e.g. left edges consistently blue-left/red-right, or right-aligned labels red-left/blue-right)
+     - Icon, star, or badge rows visibly shifted horizontally or vertically
+     - Progressive left-to-right text drift along a line (proves wrong `font-size`, `font-weight`, `letter-spacing`, or full-width vs half-width punctuation like `（）` vs ` ()`)
+     - Thumbnail/image grid widths, outer edges, or inter-item gaps
+   - **Anti-Rationalization Rule**: Never wave away real 8–20px layout/spacing/punctuation/font-size offsets as "offline font fallback" or "inherited margin". Fix every measurable CSS/layout/punctuation/weight discrepancy and re-run `ui-align diff` until only negligible 1–2px sub-pixel anti-aliasing or unmockable photo texture remains (typically ≥ 95–99% on mocked UI).
+   - If a genuine blocker prevents resolving a residual difference (e.g. a remote custom font cannot be loaded in an offline preview, or product copy intentionally differs), explicitly report the exact remaining pixel offset rather than claiming the overlay is aligned.
 3. Remove temporary `.ui-align-tmp/` files and any temporary mock code, then verify `git status` / `git diff` is clean except for intended UI fixes.

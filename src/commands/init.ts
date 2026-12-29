@@ -1,6 +1,7 @@
 import * as p from '@clack/prompts';
 import pc from 'picocolors';
-import { installSkill } from '../core/installer.js';
+import { findBrowserExecutable } from '../core/capture.js';
+import { findGlobalCliBinary, installSkill } from '../core/installer.js';
 import { AGENT_TARGETS, detectInstalledAgents } from '../registry/agents.js';
 
 export interface InitCommandOptions {
@@ -147,8 +148,24 @@ export async function runInitCommand(opts: InitCommandOptions): Promise<void> {
     copy: useCopy,
   });
 
+  const globalBin = findGlobalCliBinary();
+  const browserPath = findBrowserExecutable();
+
   if (opts.json) {
-    console.log(JSON.stringify(result, null, 2));
+    console.log(
+      JSON.stringify(
+        {
+          ...result,
+          globalCliBinary: globalBin,
+          browserExecutable: browserPath,
+          recommendedCommands: globalBin
+            ? []
+            : ['npm install -g @xh36/ui-align'],
+        },
+        null,
+        2
+      )
+    );
     return;
   }
 
@@ -167,10 +184,48 @@ export async function runInitCommand(opts: InitCommandOptions): Promise<void> {
           : pc.yellow('[copy]     ');
     console.log(`  ${badge} ${entry.agentName.padEnd(34)} ${pc.dim(entry.targetPath)}`);
   }
+
+  console.log();
+  console.log(pc.bold('Environment & Next Steps:'));
+  if (globalBin) {
+    console.log(`  ${pc.green('✓')} Global CLI ready: ${pc.dim(globalBin)}`);
+  } else {
+    console.log(
+      `  ${pc.yellow('!')} ${pc.yellow(pc.bold('Global CLI not installed yet (Strongly Recommended)'))}`
+    );
+    console.log(
+      pc.dim(
+        '    Many AI Agents run commands inside an offline sandbox where `npx` cannot reach npm.'
+      )
+    );
+    console.log(
+      pc.dim(
+        '    Install the CLI globally so every agent session can run `ui-align` offline:'
+      )
+    );
+    console.log(`      ${pc.cyan('npm install -g @xh36/ui-align')}`);
+  }
+
+  if (browserPath) {
+    console.log(`  ${pc.green('✓')} Fallback capture browser detected: ${pc.dim(browserPath)}`);
+  } else {
+    console.log(
+      `  ${pc.yellow('!')} No local Chrome/Chromium/Edge detected for fallback \`ui-align capture\`.`
+    );
+    console.log(
+      pc.dim(
+        '    Agents with their own browser/DevTools still work; otherwise install Chrome or run:'
+      )
+    );
+    console.log(`      ${pc.cyan('npx playwright install chromium')}`);
+  }
+
   console.log();
   console.log(
-    pc.dim('Next: ask any AI agent to compare your design mockup with your live page, or run:')
+    pc.dim('  Start a new Agent session so it reloads skills, then attach a design mockup image and ask to restyle or diff.')
   );
-  console.log(pc.cyan('  npx @xh36/ui-align diff design.png actual.png'));
+  console.log(
+    pc.dim('  Verify anytime with: ') + pc.cyan(globalBin ? 'ui-align doctor' : 'npx @xh36/ui-align doctor')
+  );
   console.log();
 }

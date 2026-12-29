@@ -11,6 +11,7 @@ export {
 export { locateAndCrop } from './core/locator.js';
 export {
   checkInstalledSkills,
+  findGlobalCliBinary,
   installSkill,
   resolveBundledSkillDir,
   uninstallSkill,

@@ -10,16 +10,22 @@
 
 ## 快速开始：`npx` 一键部署
 
-### 一键将 Skill 部署到所有 AI Agent
+### 1. 一键将 Skill 部署到所有 AI Agent
 ```bash
 # 交互式安装（可选全局/项目级、目标 Agent、软链/复制）
 npx @xh36/ui-align init
 
-# 非交互一键全局部署到全部 14 个主流 Agent
-npx @xh36/ui-align init --global --all --yes
+# 非交互一键全局部署到全部 14 个主流 Agent（推荐在 Agent 会话中直接使用）
+npx -y @xh36/ui-align init --global --all --yes
 
 # 或部署到当前项目仓库内（可提交 Git 团队共享）
-npx @xh36/ui-align init --project --all --yes
+npx -y @xh36/ui-align init --project --all --yes
+```
+
+### 2. 全局安装 CLI（强烈推荐，解决无外网沙箱问题）
+多数 AI Agent（如 Antigravity、Claude Code、Cursor、Codex）默认在**无外网沙箱**中执行命令，此时 `npx` 无法联网拉取包。全局安装一次后，任意新会话均可 **100% 离线直接调用 `ui-align`**：
+```bash
+npm install -g @xh36/ui-align
 ```
 
 同时也原生兼容开放的 `skills.sh` 生态安装：
@@ -27,9 +33,9 @@ npx @xh36/ui-align init --project --all --yes
 npx skills add Xhhhhhhhhhhhhh/ui-align
 ```
 
-检查安装状态与本机截图环境是否就绪：
+检查 Skill 安装状态、全局 CLI 与本机截图环境是否就绪：
 ```bash
-npx @xh36/ui-align doctor
+ui-align doctor
 ```
 
 ---

@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
@@ -32,6 +33,20 @@ export interface InstallResult {
   scope: 'project' | 'global';
   canonicalPath: string;
   entries: InstalledEntry[];
+}
+
+export function findGlobalCliBinary(): string | null {
+  const cmd = process.platform === 'win32' ? 'where' : 'which';
+  try {
+    const out = execFileSync(cmd, [SKILL_NAME], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+    const first = out.split(/\r?\n/).find(Boolean);
+    return first || null;
+  } catch {
+    return null;
+  }
 }
 
 export function resolveBundledSkillDir(): string {

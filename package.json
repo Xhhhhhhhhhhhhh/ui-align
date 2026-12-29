@@ -1,6 +1,6 @@
 {
   "name": "@xh36/ui-align",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Cross-agent Skill + CLI for visual UI fidelity comparison via Red-Blue (Design=Red, Actual=Blue) overlay diffs, viewport inspection, and fallback page capture.",
   "type": "module",
   "main": "./dist/index.js",

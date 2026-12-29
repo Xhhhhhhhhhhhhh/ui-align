@@ -49,3 +49,14 @@ Always fix differences **top-down and outside-in**, because fixing one container
 5. **Visual Polish** (`color`, `background`, `border`, `border-radius`, `box-shadow`, icon sizing).
 
 After each major batch of fixes, re-capture and re-run `ui-align diff` to confirm `matchRate` climbs steadily.
+
+---
+
+## 5. Common False Rationalizations to Avoid (切勿敷衍放行!)
+
+When reviewing `overlay.png` / `side-by-side.png`, watch out for these high-frequency real bugs that must be fixed rather than excused:
+
+- **Progressive horizontal drift along a sentence** (first character aligned, last character 12px off): This is NOT font anti-aliasing — it means `font-size`, `font-weight`, `letter-spacing`, or **full-width vs half-width punctuation** (`（` vs ` (`) does not match the design.
+- **Entire left edge blue-left & right edge blue-right**: Outer container `margin` or inner `padding` is smaller than the design — fix the horizontal inset instead of leaving legacy margins untouched.
+- **Row of stars/icons shifted uniformly left or right**: Check the preceding element's width, `font-weight` (e.g. missing bold), and `margin-right` / divider gap.
+- **Only stopping after fixing vertical alignment**: Always verify **both vertical AND horizontal** alignment row by row before finishing!

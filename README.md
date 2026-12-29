@@ -10,16 +10,22 @@ Works seamlessly with **Claude Code, Cursor, OpenAI Codex, Antigravity, Gemini C
 
 ## Quick Start: One-Click `npx` Deployment
 
-### Deploy the Skill to All AI Agents
+### 1. Deploy the Skill to All AI Agents
 ```bash
 # Interactive setup (choose global/project scope & target agents)
 npx @xh36/ui-align init
 
 # Non-interactive one-click deploy to ALL 14 supported agents globally
-npx @xh36/ui-align init --global --all --yes
+npx -y @xh36/ui-align init --global --all --yes
 
 # Or deploy into the current repository (team-shareable)
-npx @xh36/ui-align init --project --all --yes
+npx -y @xh36/ui-align init --project --all --yes
+```
+
+### 2. Install the Global CLI (Strongly Recommended for Sandboxed Agents)
+Many AI coding agents execute commands inside an **offline sandbox** where `npx` cannot reach npmjs.org. Installing the CLI globally ensures every agent session can invoke `ui-align` offline immediately:
+```bash
+npm install -g @xh36/ui-align
 ```
 
 Also compatible with the open `skills.sh` CLI:
@@ -27,9 +33,9 @@ Also compatible with the open `skills.sh` CLI:
 npx skills add Xhhhhhhhhhhhhh/ui-align
 ```
 
-Verify installation & environment readiness:
+Verify installation, global CLI binary, and browser readiness:
 ```bash
-npx @xh36/ui-align doctor
+ui-align doctor
 ```
 
 ---

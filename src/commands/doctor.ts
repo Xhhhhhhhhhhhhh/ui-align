@@ -1,11 +1,12 @@
 import pc from 'picocolors';
 import { findBrowserExecutable } from '../core/capture.js';
-import { checkInstalledSkills } from '../core/installer.js';
+import { checkInstalledSkills, findGlobalCliBinary } from '../core/installer.js';
 
 export async function runDoctorCommand(opts: { json: boolean }): Promise<void> {
-  const [statuses, browserPath] = await Promise.all([
+  const [statuses, browserPath, globalBin] = await Promise.all([
     checkInstalledSkills(),
     Promise.resolve(findBrowserExecutable()),
+    Promise.resolve(findGlobalCliBinary()),
   ]);
 
   const installed = statuses.filter((s) => s.installed);
@@ -15,6 +16,7 @@ export async function runDoctorCommand(opts: { json: boolean }): Promise<void> {
       JSON.stringify(
         {
           nodeVersion: process.version,
+          globalCliBinary: globalBin,
           browserExecutable: browserPath,
           installedCount: installed.length,
           installed,
@@ -30,6 +32,13 @@ export async function runDoctorCommand(opts: { json: boolean }): Promise<void> {
   console.log();
   console.log(pc.bold('ui-align doctor'));
   console.log(`  Node.js:          ${pc.cyan(process.version)}`);
+  console.log(
+    `  Global CLI:       ${
+      globalBin
+        ? pc.green(globalBin)
+        : pc.yellow('Not installed globally — run `npm install -g @xh36/ui-align` for offline agent sandboxes')
+    }`
+  );
   console.log(
     `  Capture browser:  ${
       browserPath
