@@ -1,19 +1,26 @@
 ---
 name: ui-align
 description: >-
-  Visual UI fidelity comparison between a design mockup and an actual implemented page
-  (Web, H5, WeChat Mini Program / 微信小程序, or Mobile/App screenshots) using Red-Blue
-  overlay diffing (Red = Design, Blue = Actual, Purple = Color Mismatch).
-  Use when asked to compare design vs implementation, check UI restoration/fidelity,
-  generate red-blue overlay diff images (红蓝叠图/红蓝对比图), inspect pixel alignment,
-  or perform design QA / 视觉走查 / 设计稿还原.
+  Visual UI implementation verification & fidelity comparison between a flat design mockup
+  image and an actual rendered page screenshot (Web, H5, WeChat Mini Program / 微信小程序,
+  uni-app / Taro, or Mobile/App) using Red-Blue overlay diffing (Red = Design, Blue = Actual,
+  Purple = Color Mismatch). MUST trigger ONLY when a flat design mockup image (attached image
+  or local design file) is present AND the user asks to modify/implement/refactor UI styles
+  from the design (改造样式/改样式/按设计稿实现/看附件设计稿调整UI/设计稿还原) OR compare
+  design vs actual implementation (对比设计稿/红蓝叠图/视觉走查/pixel alignment). Do NOT
+  trigger for text-only style edits without a design image or non-UI screenshots.
 ---
 
 # ui-align — Design vs Implementation Red-Blue Visual Diff
 
-Use this skill to accurately identify and fix visual discrepancies between a **design mockup (Red)** and an **actual rendered page screenshot (Blue)** using `@xh36/ui-align`.
+Use this skill whenever the user provides a **flat design mockup image** (attachment or local file) and asks to **implement/modify UI styles from it** or **compare it against the actual rendered page**. Because the `ui-align` CLI compares **two images** (Design PNG vs Actual Screenshot PNG), use it both to guide style edits and to visually self-verify the result with Red-Blue overlay diffs (**Red = Design**, **Blue = Actual**, **Purple = Color Mismatch**).
 
 > **CLI Invocation Rule**: Prefer `ui-align <cmd>` if installed globally; otherwise invoke via `npx -y @xh36/ui-align <cmd>`.
+>
+> **When triggered by a "restyle / implement from design image" request (e.g. 改造某模块样式 + 附件设计稿)**:
+> 1. Follow **Step 0 & Step 1** first (strip outer annotations if any, inspect dimensions/specs).
+> 2. Implement or update the requested module's styles while respecting all explicit user rules (e.g. font/color/scope constraints).
+> 3. Follow **Steps 2–6** to capture the actual rendered screenshot, crop both images to the exact same module (if module-level), run `ui-align diff`, and iterate until the Red-Blue overlay confirms visual alignment.
 
 ---
 
