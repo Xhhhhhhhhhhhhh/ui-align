@@ -12,7 +12,7 @@
     }
   },
   "bin": {
-    "ui-align": "./dist/cli.js"
+    "ui-align": "dist/cli.js"
   },
   "files": [
     "dist",
@@ -42,7 +42,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Xhhhhhhhhhhhhh/ui-align.git"
+    "url": "git+https://github.com/Xhhhhhhhhhhhhh/ui-align.git"
   },
   "engines": {
     "node": ">=18.18.0"
