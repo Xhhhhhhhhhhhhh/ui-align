@@ -57,7 +57,7 @@ WeChat Mini Program runs a dual-thread architecture (WXML/WXSS or Skyline). **Ne
    - Page-level scrolling in Mini Programs generally does not consume layout width (no Web scrollbar shift).
    - For `<scroll-view>`, control scrollbar visibility via native attributes (`enhanced` + `show-scrollbar="{{false}}"`), not Web CSS.
 5. **Recommended Capture Methods (Real Mini Program First)**:
-   - **Automated**: Connect to local WeChat DevTools via `miniprogram-automator` (`await miniProgram.screenshot({ path: '.ui-align-tmp/actual.png' })`) after waiting for page data & images (`page.waitFor(...)`). If connecting to the local DevTools automation port or loading remote CDN assets requires elevated/network access outside a sandbox, **request user approval** rather than silently falling back to a fake static HTML page.
+   - **Automated**: Connect to local WeChat DevTools via `miniprogram-automator` (`await miniProgram.screenshot({ path: 'ui-align-output/actual.png' })`) after waiting for page data & images (`page.waitFor(...)`). If connecting to the local DevTools automation port or loading remote CDN assets requires elevated/network access outside a sandbox, **request user approval** rather than silently falling back to a fake static HTML page.
    - **Simulator / Real Device**: Ask the user to capture directly from WeChat DevTools simulator (or real device) and share the PNG, then run `ui-align inspect` / `locate` / `diff`.
    - **Last-Resort Static Preview (Must Disclose)**: Only if neither DevTools automation nor a real simulator screenshot is possible, explicitly tell the user before doing a compiled-WXSS Chrome approximation, and warn that real CDN icon bounds, WXML/WXSS inheritance, and runtime fonts still require a simulator check.
 
@@ -76,16 +76,16 @@ WeChat Mini Program runs a dual-thread architecture (WXML/WXSS or Skyline). **Ne
    ```bash
    # Auto-sync viewport & DPR directly from the design image
    npx -y @xh36/ui-align capture http://localhost:3000/profile \
-     -o .ui-align-tmp/actual.png \
+     -o ui-align-output/actual.png \
      --design ./design/profile@2x.png
 
    # Full-page capture with explicit DPR, state click, and mock JSON
    npx -y @xh36/ui-align capture http://localhost:3000/orders \
-     -o .ui-align-tmp/actual.png \
+     -o ui-align-output/actual.png \
      --design ./design/orders-full.png \
      --dpr 2 \
      --full-page \
-     --mock .ui-align-tmp/mock.json \
+     --mock ui-align-output/mock.json \
      --click "[data-testid='tab-pending']" \
      --wait-for ".order-list-item"
    ```

@@ -74,7 +74,9 @@ If text length, item count, dates, avatars, or chart numbers differ from the des
    - WeChat Mini Program (微信小程序): WeChat DevTools built-in **Mock panel** (intercepts `wx.request`), `miniprogram-automator` (`mockWxMethod`), or project mock switches.
 2. Align unstable values (timestamps, dates, random chart series, list item counts, avatars/banners) with the design.
 3. For component-level reviews, use Storybook args or a temporary local mock fixture/data override.
-4. **Mandatory Cleanup**: Never leave temporary mock hacks, hardcoded strings, disabled `autoplay` flags, or temporary diff/screenshot artifacts committed in production code. Clean them up after verification passes.
+4. **Code Cleanup vs Diff Artifact Preservation**:
+   - **Revert temporary mock edits in production code** (hardcoded mock strings, temporarily disabled `autoplay`, etc.) after verification passes.
+   - **NEVER auto-delete comparison images** (`ui-align-output/`); keep them in the target repository for the user to inspect, and only delete them when the user explicitly asks.
 5. For concrete mock templates (Web & Mini Program), read [references/mock-alignment.md](./references/mock-alignment.md).
 
 ---
@@ -84,10 +86,10 @@ If text length, item count, dates, avatars, or chart numbers differ from the des
 ### Step 0 (If Needed): Strip Outer Design Annotations
 If the design image has side white/gray annotation callouts, Figma canvas margins, or phone frames, strip them FIRST so `inspect` measures the pure UI frame:
 ```bash
-npx -y @xh36/ui-align grid design-raw.png -o .ui-align-tmp/design-grid.png
+npx -y @xh36/ui-align grid design-raw.png -o ui-align-output/design-grid.png
 # Read pure UI box from ruler, then crop + verify green box in clean-preview.png:
 npx -y @xh36/ui-align crop design-raw.png --rect x,y,w,h \
-  -o .ui-align-tmp/design-clean.png --preview .ui-align-tmp/clean-preview.png
+  -o ui-align-output/design-clean.png --preview ui-align-output/clean-preview.png
 ```
 *(If annotations are drawn directly ON TOP of the UI content, ask for a clean export or mask them in Step 4 with `--ignore-rect x,y,w,h`.)*
 
@@ -103,33 +105,33 @@ Record `width`, `height`, `theme` (`light`/`dark`), and distinguish **logical ca
 
 ### Step 3: Capture Actual Screenshot (& Verifiable Module Crop if Comparing One Module)
 - **Option A (Preferred — Agent's own platform tool)**:
-  - **Web/H5**: Capture at matched viewport & DPR (or element screenshot for a single component), wait for rendering to settle, save PNG (`.ui-align-tmp/actual.png`).
+  - **Web/H5**: Capture at matched viewport & DPR (or element screenshot for a single component), wait for rendering to settle, save PNG (`ui-align-output/actual.png`).
   - **WeChat Mini Program (微信小程序)**: Capture via WeChat DevTools simulator (100% zoom, matched device/custom logical width) or `miniprogram-automator` (`miniProgram.screenshot({ path })`), matching status bar / nav bar / TabBar bounds.
 - **Option B (Web/H5 Fallback using `ui-align capture`)**:
   ```bash
   npx -y @xh36/ui-align capture http://localhost:5173/target \
-    -o .ui-align-tmp/actual.png \
+    -o ui-align-output/actual.png \
     --design <design-clean.png> \
-    [--selector ".target-card"] [--dpr 2] [--full-page] [--mock .ui-align-tmp/mock.json]
+    [--selector ".target-card"] [--dpr 2] [--full-page] [--mock ui-align-output/mock.json]
   ```
 - **If Comparing a Single Module (Skip for Whole Page!)**:
   1. If the design is a full page, run `grid` → `crop --band y1,y2` (preferred full-width band to preserve left/right margins) or `--rect x,y,w,h [--trim]` with `--preview` to get `design-mod.png`.
   2. If the actual screenshot is a full page, locate & crop the matching module automatically:
      ```bash
-     npx -y @xh36/ui-align locate .ui-align-tmp/design-mod.png .ui-align-tmp/actual.png \
+     npx -y @xh36/ui-align locate ui-align-output/design-mod.png ui-align-output/actual.png \
        --axis y \
-       -o .ui-align-tmp/actual-mod.png \
-       --preview .ui-align-tmp/actual-mod-preview.png \
+       -o ui-align-output/actual-mod.png \
+       --preview ui-align-output/actual-mod-preview.png \
        --json
      ```
      *(Use `--axis both` + `--design-dpr`/`--actual-dpr` or `--design-width` for narrow 2D standalone cutouts; use `--search-rect` if repeated cards trigger an ambiguity warning.)*
   3. **Visually inspect `preview.png`** to confirm the green box accurately frames the same module before proceeding! Full rules in [references/module-cropping.md](./references/module-cropping.md).
 
 ### Step 4: Generate Red-Blue Overlay Comparison Bundle
-Run `diff` (default `--mode all` generates all 5 comparison views in one pass):
+Run `diff` (default `--mode all` generates all 5 comparison views in one pass into the repository's `ui-align-output/` directory):
 ```bash
 npx -y @xh36/ui-align diff <design.png> <actual.png> \
-  -o .ui-align-tmp/diff \
+  -o ui-align-output/diff \
   [--ignore-rect x,y,w,h] \
   --json
 ```
@@ -148,8 +150,8 @@ This outputs:
 3. Read [references/reading-red-blue-diff.md](./references/reading-red-blue-diff.md) for interpreting Red/Blue directional shifts and prioritizing CSS fixes:
    - Fix **Layout & Container Geometry** first → **Spacing & Alignment** → **Typography (size / line-height / weight)** → **Colors / Borders / Radius / Shadows**.
 
-### Step 6: Re-Capture, Strict Visual Gate & Clean Up
-1. After editing code, re-capture `.ui-align-tmp/actual.png` (re-crop with `locate` if module-level) and re-run `ui-align diff`.
+### Step 6: Re-Capture, Strict Visual Gate & Preserve Diff Artifacts
+1. After editing code, re-capture `ui-align-output/actual.png` (re-crop with `locate` if module-level) and re-run `ui-align diff`.
 2. **Strict Completion Gate (不可敷衍收工红线)**:
    - **Do NOT claim completion** while the Red-Blue overlay still shows obvious (> 3–4px) horizontal or vertical ghosting on:
      - Card/container left-right outer/inner padding (`margin` / `padding` — e.g. left edges consistently blue-left/red-right, or right-aligned labels red-left/blue-right)
@@ -158,4 +160,7 @@ This outputs:
      - Thumbnail/image grid widths, outer edges, or inter-item gaps
    - **Anti-Rationalization Rule**: Never wave away real 8–20px layout/spacing/punctuation/font-size offsets as "offline font fallback" or "inherited margin". Fix every measurable CSS/layout/punctuation/weight discrepancy and re-run `ui-align diff` until only negligible 1–2px sub-pixel anti-aliasing or unmockable photo texture remains (typically ≥ 95–99% on mocked UI).
    - If a genuine blocker prevents resolving a residual difference (e.g. a remote custom font cannot be loaded in an offline preview, or product copy intentionally differs), explicitly report the exact remaining pixel offset rather than claiming the overlay is aligned.
-3. Remove temporary `.ui-align-tmp/` files and any temporary mock code, then verify `git status` / `git diff` is clean except for intended UI fixes.
+3. **Preserve Comparison Images in the Repository (不要主动删除对比图!)**:
+   - **Keep all generated Red-Blue diff images and screenshots** in the target repository's `ui-align-output/` directory (e.g. `ui-align-output/diff/side-by-side.png`, `overlay.png`, `annotated.png`, `blend.png`, `diff-only.png`) and provide clickable file paths in your final reply so the user can visually inspect them.
+   - **NEVER automatically delete `ui-align-output/`** — only remove it when the user explicitly asks to delete/clean up the comparison images!
+   - Do still revert any temporary mock hacks inside production application source files so `git diff` on source code contains only legitimate UI fixes.

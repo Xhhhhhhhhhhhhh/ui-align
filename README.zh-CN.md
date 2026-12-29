@@ -82,15 +82,15 @@ npx @xh36/ui-align inspect design.png --json
 当只需对比页面中的**单个模块**，或设计稿带有**旁边白色/灰色批注区**时，彻底告别 Agent 盲猜像素坐标：
 ```bash
 # 1. 在整页图上叠加外置像素坐标标尺与网格线
-npx @xh36/ui-align grid design-full.png -o .ui-align-tmp/design-grid.png
+npx @xh36/ui-align grid design-full.png -o ui-align-output/design-grid.png
 
 # 2. 优先通栏裁剪（--band y1,y2 保留左右边距），或矩形裁剪（--rect x,y,w,h [--trim]），同时输出绿框验收图
 npx @xh36/ui-align crop design-full.png --band 280,620 \
-  -o .ui-align-tmp/design-mod.png --preview .ui-align-tmp/design-preview.png
+  -o ui-align-output/design-mod.png --preview ui-align-output/design-preview.png
 
 # 3. 在实际整页截图中自动精准定位并裁出同一模块（--axis y 锁定水平轴，绝不抹平左右边距 Bug）
-npx @xh36/ui-align locate .ui-align-tmp/design-mod.png actual-full.png \
-  --axis y -o .ui-align-tmp/actual-mod.png --preview .ui-align-tmp/actual-preview.png --json
+npx @xh36/ui-align locate ui-align-output/design-mod.png actual-full.png \
+  --axis y -o ui-align-output/actual-mod.png --preview ui-align-output/actual-preview.png --json
 ```
 - 支持 `--axis both` + `--design-dpr` / `--actual-dpr` 或 `--design-width` 处理跨倍率/跨宽度的独立二维卡片定位。
 - 内置重复卡片歧义检测（若列表有多个相似卡片，自动告警并在 `--preview` 中用橙色虚线标出次优候选，提示用 `--search-rect` 消歧）及低置信度告警。
@@ -99,7 +99,7 @@ npx @xh36/ui-align locate .ui-align-tmp/design-mod.png actual-full.png \
 Skill 会优先让 Agent 使用自身已有的浏览器/平台截图工具（如内置浏览器、Chrome DevTools MCP、微信开发者工具 / `miniprogram-automator`）；若 Web/H5 场景下 Agent 没有自带截图工具，可直接调用本命令（基于轻量 `playwright-core` + 自动探测本机 Chrome/Chromium/Edge，无需下载 300MB 浏览器）：
 ```bash
 npx @xh36/ui-align capture http://localhost:5173/dashboard \
-  -o .ui-align-tmp/actual.png \
+  -o ui-align-output/actual.png \
   --design design.png \
   [--selector ".order-card"] \
   --mock mock.json \
@@ -121,7 +121,7 @@ npx @xh36/ui-align uninstall [--global|--project]
 随包分发的 [`skills/ui-align/`](./skills/ui-align/SKILL.md) 遵循渐进式披露规范，内置完整的 UI 视觉走查工作流：
 - **走查前置清单**：自动核对设计稿纯净度、对比范围（整页 vs 单模块）、目标平台（Web/H5/微信小程序/App）、截图工具与动态内容清单。
 - **尺寸与倍率对齐**：区分逻辑画布宽与物理导出宽，提供微信小程序（750rpx、自定义机型、状态栏/胶囊/TabBar 安全区裁剪）与 Web/H5 的分平台指南，严禁在非 Web 环境注入非法 CSS。
-- **内容一致性 Mock**：指导 Agent 优先通过无侵入接口拦截（`page.route` / 微信开发者工具 Mock 面板 / `miniprogram-automator` / MSW）使文案、数量、时间、头像与设计稿对齐，并在走查结束后彻底清理临时 Mock 与临时文件。
+- **内容一致性 Mock & 保留对比图**：指导 Agent 优先通过无侵入接口拦截（`page.route` / 微信开发者工具 Mock 面板 / `miniprogram-automator` / MSW）使文案、数量、时间、头像与设计稿对齐；走查结束后清理业务源码里的临时 Mock，但**将红蓝对比图保留在仓库 `ui-align-output/` 中供人工复核**，仅在用户明确要求时才删除。
 - **可验证模块裁剪门禁**：通过 `grid` → `crop` → `locate` → 绿框 `preview.png` 视觉验收闭环，确保两端裁剪范围一致后再进入红蓝叠图诊断与分级修复。
 
 ---

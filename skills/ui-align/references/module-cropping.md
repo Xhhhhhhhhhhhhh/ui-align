@@ -13,19 +13,19 @@ Before running `ui-align inspect` or comparing anything, visually inspect the ra
 1. **Never pass the annotated canvas straight into `inspect` or `diff`** (e.g., a `750px` UI frame with a `600px` white annotation sidebar would report width `1350px` and break DPR detection!).
 2. Generate a pixel coordinate ruler grid:
    ```bash
-   npx -y @xh36/ui-align grid design-raw.png -o .ui-align-tmp/design-grid.png
+   npx -y @xh36/ui-align grid design-raw.png -o ui-align-output/design-grid.png
    ```
 3. Visually read the exact outer bounding box of the **pure UI frame** from `design-grid.png` (excluding white annotation margins, spec callouts, external arrows, and phone bezels).
 4. Crop out the pure UI frame with a green-box verification preview:
    ```bash
    npx -y @xh36/ui-align crop design-raw.png \
      --rect <x>,<y>,<w>,<h> \
-     -o .ui-align-tmp/design-clean.png \
-     --preview .ui-align-tmp/design-clean-preview.png
+     -o ui-align-output/design-clean.png \
+     --preview ui-align-output/design-clean-preview.png
    ```
 5. **Mandatory check**: Open `design-clean-preview.png` and verify the green box encloses ONLY the clean UI frame with zero annotation margin left.
    - *If the UI background is also pure white and blends seamlessly into a white annotation sidebar such that the true edge cannot be determined visually, ask the user for a clean export or the exact UI width rather than guessing.*
-6. Proceed with `ui-align inspect .ui-align-tmp/design-clean.png`.
+6. Proceed with `ui-align inspect ui-align-output/design-clean.png`.
 
 ### Case B: On-Canvas Redlines / Callout Bubbles (直接压在 UI 画面内部的标注)
 1. Prefer asking the user if a clean unannotated export is available.
@@ -54,15 +54,15 @@ For sections, cards, lists, headers, and forms laid out across the page width:
    ```bash
    npx -y @xh36/ui-align crop design-clean.png \
      --band 280,620 \
-     -o .ui-align-tmp/design-mod.png \
-     --preview .ui-align-tmp/design-mod-preview.png
+     -o ui-align-output/design-mod.png \
+     --preview ui-align-output/design-mod-preview.png
    ```
 2. Locate the exact same module on the actual full-page screenshot with **`--axis y`**:
    ```bash
-   npx -y @xh36/ui-align locate .ui-align-tmp/design-mod.png .ui-align-tmp/actual-full.png \
+   npx -y @xh36/ui-align locate ui-align-output/design-mod.png ui-align-output/actual-full.png \
      --axis y \
-     -o .ui-align-tmp/actual-mod.png \
-     --preview .ui-align-tmp/actual-mod-preview.png \
+     -o ui-align-output/actual-mod.png \
+     --preview ui-align-output/actual-mod-preview.png \
      --json
    ```
 - **Why `--axis y` matters**: Locking X=0 guarantees zero horizontal crop drift AND ensures real `margin-left`, `padding-left`, or centering bugs are **never hidden** by horizontal sliding!
@@ -83,8 +83,8 @@ Workflow:
        npx -y @xh36/ui-align locate design-card.png actual-full.png \
          --axis both \
          --design-dpr 2 --actual-dpr 3 \
-         -o .ui-align-tmp/actual-card.png \
-         --preview .ui-align-tmp/actual-card-preview.png \
+         -o ui-align-output/actual-card.png \
+         --preview ui-align-output/actual-card-preview.png \
          --json
        ```
 

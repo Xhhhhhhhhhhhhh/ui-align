@@ -82,15 +82,15 @@ Reports exact pixel dimensions, aspect ratio, detected light/dark theme, and ori
 For comparing a single module (or stripping outer annotation sidebars from a design mockup) without guessing pixel coordinates:
 ```bash
 # 1. Overlay a pixel coordinate ruler & grid
-npx @xh36/ui-align grid design-full.png -o .ui-align-tmp/design-grid.png
+npx @xh36/ui-align grid design-full.png -o ui-align-output/design-grid.png
 
 # 2. Crop a full-width horizontal band (or --rect x,y,w,h [--trim]) with green-box preview
 npx @xh36/ui-align crop design-full.png --band 280,620 \
-  -o .ui-align-tmp/design-mod.png --preview .ui-align-tmp/design-preview.png
+  -o ui-align-output/design-mod.png --preview ui-align-output/design-preview.png
 
 # 3. Locate the exact same module in the actual full screenshot (locks X for full-width bands)
-npx @xh36/ui-align locate .ui-align-tmp/design-mod.png actual-full.png \
-  --axis y -o .ui-align-tmp/actual-mod.png --preview .ui-align-tmp/actual-preview.png --json
+npx @xh36/ui-align locate ui-align-output/design-mod.png actual-full.png \
+  --axis y -o ui-align-output/actual-mod.png --preview ui-align-output/actual-preview.png --json
 ```
 - Supports `--axis both` + `--design-dpr` / `--actual-dpr` or `--design-width` for narrow 2D standalone cutouts across mismatched DPRs/widths.
 - Automatically detects repeated-card ambiguity (draws an orange runner-up box in `--preview` and prompts for `--search-rect`) and low-confidence matches.
@@ -99,7 +99,7 @@ npx @xh36/ui-align locate .ui-align-tmp/design-mod.png actual-full.png \
 If an AI Agent does not have its own browser/screenshot tool, it can use `ui-align capture` (powered by lightweight `playwright-core` + local Chrome/Chromium/Edge auto-detection):
 ```bash
 npx @xh36/ui-align capture http://localhost:5173/dashboard \
-  -o .ui-align-tmp/actual.png \
+  -o ui-align-output/actual.png \
   --design design.png \
   [--selector ".order-card"] \
   --mock mock.json \

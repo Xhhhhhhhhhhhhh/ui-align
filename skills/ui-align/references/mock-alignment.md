@@ -23,7 +23,7 @@ Check the design mockup for these common dynamic elements and align them:
 #### A. Web / H5 — Browser Route Interception
 Intercept backend API requests in the browser/Playwright session and fulfill them with JSON matching the design mockup.
 
-**With `ui-align capture --mock .ui-align-tmp/mock.json`:**
+**With `ui-align capture --mock ui-align-output/mock.json`:**
 ```json
 {
   "freezeTime": "2026-01-15T10:30:00Z",
@@ -95,8 +95,8 @@ If the page renders static/server-side data that cannot be intercepted via netwo
 
 ---
 
-## 4. Mandatory Post-Verification Cleanup Checklist
+## 4. Post-Verification Checklist (清理业务代码临时 Mock，但保留对比图)
 Before finishing the task:
-1. Delete temporary directories (e.g. `.ui-align-tmp/`, `ui-align-output/`).
-2. Remove any temporary mock JSON files or temporary mock branches in app code.
-3. Run `git status` and `git diff` to confirm **only legitimate UI/CSS fixes remain**.
+1. **Keep `ui-align-output/` inside the repository** — do **NOT** delete the generated Red-Blue diff images or crop previews unless the user explicitly asks you to delete them.
+2. Revert any temporary mock code or temporary `autoplay` overrides made inside application source files.
+3. Run `git status` and `git diff` to confirm production source files contain **only legitimate UI/CSS fixes** (while `ui-align-output/` remains intact for user inspection).
