@@ -1,5 +1,7 @@
 # `@xh36/ui-align`
 
+English | [简体中文](./README.zh-CN.md)
+
 **Cross-Agent Skill + CLI** for visual UI fidelity comparison between design mockups and real implemented pages (**Web, H5, WeChat Mini Program / 微信小程序, Mobile/Desktop UI**) using **Red-Blue overlay diffs** (**Red = Design**, **Blue = Actual**, **Purple = Color Mismatch**).
 
 Works seamlessly with **Claude Code, Cursor, OpenAI Codex, Antigravity, Gemini CLI, Windsurf, GitHub Copilot, OpenCode, Cline, Roo Code, Trae, Kiro, Amp**, and any tool following the open Agent Skills (`SKILL.md`) standard.
