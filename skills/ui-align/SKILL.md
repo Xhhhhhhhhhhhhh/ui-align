@@ -1,0 +1,144 @@
+---
+name: ui-align
+description: >-
+  Visual UI fidelity comparison between a design mockup and an actual implemented page
+  (Web, H5, WeChat Mini Program / 微信小程序, or Mobile/App screenshots) using Red-Blue
+  overlay diffing (Red = Design, Blue = Actual, Purple = Color Mismatch).
+  Use when asked to compare design vs implementation, check UI restoration/fidelity,
+  generate red-blue overlay diff images (红蓝叠图/红蓝对比图), inspect pixel alignment,
+  or perform design QA / 视觉走查 / 设计稿还原.
+---
+
+# ui-align — Design vs Implementation Red-Blue Visual Diff
+
+Use this skill to accurately identify and fix visual discrepancies between a **design mockup (Red)** and an **actual rendered page screenshot (Blue)** using `@xh36/ui-align`.
+
+> **CLI Invocation Rule**: Prefer `ui-align <cmd>` if installed globally; otherwise invoke via `npx -y @xh36/ui-align <cmd>`.
+
+---
+
+## 1. Prerequisites Checklist (走查前必须确认的输入)
+
+Before capturing or diffing, verify you have all four items below. If any required item is missing, ask the user concisely before proceeding:
+
+1. **Design Mockup Image & Purity Check (设计稿图片与纯净度检查)**:
+   - Local file path (PNG / JPEG / WebP).
+   - **Check for annotations / extra canvas FIRST**: Does the image contain side white/gray annotation callouts (旁边白色标注区), Figma canvas padding, phone bezels, or multiple screens? If yes, strip it to the pure UI frame first (`grid` → `crop --rect --preview`) before inspecting dimensions!
+   - Clarify or inspect the pure UI frame's **logical canvas width vs export DPR** (`1x` / `2x` / `3x`), and whether it represents a **single viewport (首屏)** or a **full scrollable page (整页长图)**.
+2. **Comparison Scope (对比范围：整页 vs 单模块)**:
+   - **Whole Page (整页对比)**: Do **NOT** crop; align full viewport/page directly.
+   - **Single Module (单模块对比)**: Both design and actual must be cropped to the **exact same module** using the Verifiable Cropping Protocol (`grid` / `crop` / `locate` / `capture --selector` + green-box `preview.png` check — never guess pixel coordinates blindly). See [references/module-cropping.md](./references/module-cropping.md).
+3. **Target Platform, Page & State (目标平台、页面与状态)**:
+   - Clarify the runtime platform: **Web / H5**, **WeChat Mini Program (微信小程序 — 原生 / Taro / uni-app)**, or **Mobile/Desktop App**.
+   - Target URL / page path / route (e.g. `http://localhost:5173/dashboard` or `pages/order/detail`), plus any required interaction state (logged-in state, active tab, opened modal/drawer, expanded accordion, error state).
+4. **Screenshot Tool Selection (截图工具判断)**:
+   - **First**, check if your current Agent runtime or project already provides a screenshot capability suited for the target platform (e.g., Agent built-in browser tool, Chrome DevTools MCP, Playwright/Puppeteer for Web; WeChat DevTools CLI / `miniprogram-automator` / simulator screenshot for 微信小程序). **If yes, prefer that tool.**
+   - **If on Web/H5 and no browser/screenshot tool is available**, use our built-in fallback command: `npx -y @xh36/ui-align capture <url> -o <actual.png> --design <design.png>` (supports `--selector <css>` for single-module capture).
+   - **If the user already captured or provided both PNGs** (common for 微信小程序真机/模拟器或原生 App), skip capture and go straight to cropping (if module) / `ui-align diff`.
+5. **Content Consistency Check (内容一致性核对)**:
+   - Compare dynamic content visible in the design mockup against the live page: text copy, list item count, numbers/prices, dates/timestamps, avatars/images, chart values, badges, and language/locale.
+   - If content differs, **plan a non-invasive Mock strategy** (see Section 2 & [references/mock-alignment.md](./references/mock-alignment.md)) before taking the screenshot.
+
+---
+
+## 2. Two Golden Alignment Rules (两大核心对齐铁律)
+
+Red-Blue diffing only exposes real CSS/layout bugs cleanly when **size** and **content** are aligned first.
+
+### Rule A: Match Screenshot Dimensions, DPR & Frame Scope to the Design (尺寸、倍率与截图范围一致)
+1. Always inspect the design first:
+   ```bash
+   npx -y @xh36/ui-align inspect <design.png> --json
+   ```
+2. Match the target viewport / device model and scale (`dpr`) to the design's logical size (e.g., `2880×1800 @2x` → `1440×900, dpr 2`; `750×1624 @2x` → `375×812, dpr 2`).
+3. Match the **crop scope** (viewport vs full-page; whether system status bar, Mini Program native nav bar / capsule button, or bottom safe area / TabBar are included in the design).
+4. **Capture a clean, settled frame without relying on unsupported CSS hacks**:
+   - Wait until page transitions, skeleton screens, fonts, and images have fully settled before taking the screenshot; pause continuous animations (e.g. carousels/swipers) on the exact frame shown in the design.
+   - **Do NOT assume you can inject Web CSS** (such as `* { animation: none }` or `::-webkit-scrollbar`) in non-Web runtimes like **WeChat Mini Program (微信小程序)** — WXSS forbids universal `*` selectors and has no Web DOM. Use platform-native capture & stabilization methods instead.
+5. For platform-specific guides (Web/H5 & 微信小程序), read [references/viewport-and-capture.md](./references/viewport-and-capture.md).
+
+### Rule B: Align Page Content with the Design via Mock (通过 Mock 保证内容一致)
+If text length, item count, dates, avatars, or chart numbers differ from the design, the Red-Blue overlay will be flooded with false-positive differences that hide real spacing/font bugs.
+1. **Prefer zero-invasion network interception** suited to the platform:
+   - Web/H5: `page.route` in Playwright/Browser, MSW, or `--mock <mock.json>` in `ui-align capture`.
+   - WeChat Mini Program (微信小程序): WeChat DevTools built-in **Mock panel** (intercepts `wx.request`), `miniprogram-automator` (`mockWxMethod`), or project mock switches.
+2. Align unstable values (timestamps, dates, random chart series, list item counts, avatars/banners) with the design.
+3. For component-level reviews, use Storybook args or a temporary local mock fixture/data override.
+4. **Mandatory Cleanup**: Never leave temporary mock hacks, hardcoded strings, disabled `autoplay` flags, or temporary diff/screenshot artifacts committed in production code. Clean them up after verification passes.
+5. For concrete mock templates (Web & Mini Program), read [references/mock-alignment.md](./references/mock-alignment.md).
+
+---
+
+## 3. Standard Closed-Loop Workflow
+
+### Step 0 (If Needed): Strip Outer Design Annotations
+If the design image has side white/gray annotation callouts, Figma canvas margins, or phone frames, strip them FIRST so `inspect` measures the pure UI frame:
+```bash
+npx -y @xh36/ui-align grid design-raw.png -o .ui-align-tmp/design-grid.png
+# Read pure UI box from ruler, then crop + verify green box in clean-preview.png:
+npx -y @xh36/ui-align crop design-raw.png --rect x,y,w,h \
+  -o .ui-align-tmp/design-clean.png --preview .ui-align-tmp/clean-preview.png
+```
+*(If annotations are drawn directly ON TOP of the UI content, ask for a clean export or mask them in Step 4 with `--ignore-rect x,y,w,h`.)*
+
+### Step 1: Inspect the Clean Design Image
+```bash
+npx -y @xh36/ui-align inspect <design-clean.png> --json
+```
+Record `width`, `height`, `theme` (`light`/`dark`), and distinguish **logical canvas width** vs **export DPR** (never plug a mobile 3x physical width like `1200px` directly as a simulator logical width — see [references/viewport-and-capture.md](./references/viewport-and-capture.md)).
+
+### Step 2: Prepare Viewport & Content Mocks
+- Ensure the page renders at the exact logical viewport & DPR from Step 1.
+- Apply mocks (API route interception / DevTools Mock / frozen time / state clicks) so visible text, counts, images, and active UI state match the design as closely as possible.
+
+### Step 3: Capture Actual Screenshot (& Verifiable Module Crop if Comparing One Module)
+- **Option A (Preferred — Agent's own platform tool)**:
+  - **Web/H5**: Capture at matched viewport & DPR (or element screenshot for a single component), wait for rendering to settle, save PNG (`.ui-align-tmp/actual.png`).
+  - **WeChat Mini Program (微信小程序)**: Capture via WeChat DevTools simulator (100% zoom, matched device/custom logical width) or `miniprogram-automator` (`miniProgram.screenshot({ path })`), matching status bar / nav bar / TabBar bounds.
+- **Option B (Web/H5 Fallback using `ui-align capture`)**:
+  ```bash
+  npx -y @xh36/ui-align capture http://localhost:5173/target \
+    -o .ui-align-tmp/actual.png \
+    --design <design-clean.png> \
+    [--selector ".target-card"] [--dpr 2] [--full-page] [--mock .ui-align-tmp/mock.json]
+  ```
+- **If Comparing a Single Module (Skip for Whole Page!)**:
+  1. If the design is a full page, run `grid` → `crop --band y1,y2` (preferred full-width band to preserve left/right margins) or `--rect x,y,w,h [--trim]` with `--preview` to get `design-mod.png`.
+  2. If the actual screenshot is a full page, locate & crop the matching module automatically:
+     ```bash
+     npx -y @xh36/ui-align locate .ui-align-tmp/design-mod.png .ui-align-tmp/actual.png \
+       --axis y \
+       -o .ui-align-tmp/actual-mod.png \
+       --preview .ui-align-tmp/actual-mod-preview.png \
+       --json
+     ```
+     *(Use `--axis both` + `--design-dpr`/`--actual-dpr` or `--design-width` for narrow 2D standalone cutouts; use `--search-rect` if repeated cards trigger an ambiguity warning.)*
+  3. **Visually inspect `preview.png`** to confirm the green box accurately frames the same module before proceeding! Full rules in [references/module-cropping.md](./references/module-cropping.md).
+
+### Step 4: Generate Red-Blue Overlay Comparison Bundle
+Run `diff` (default `--mode all` generates all 5 comparison views in one pass):
+```bash
+npx -y @xh36/ui-align diff <design.png> <actual.png> \
+  -o .ui-align-tmp/diff \
+  [--ignore-rect x,y,w,h] \
+  --json
+```
+This outputs:
+- `overlay.png` (**Primary view**): Matched areas in muted neutral grayscale; **Red** = Design, **Blue** = Actual, **Purple** = Color/opacity mismatch at the same position.
+- `annotated.png`: Same Red-Blue overlay with numbered bounding boxes (`#1`, `#2`, ...) matching the JSON `regions[]` IDs.
+- `side-by-side.png`: 3-panel `[Design | Red-Blue Overlay | Actual]` with legend bar.
+- `blend.png`: Classic full-image Red-Blue Multiply/Screen ghosting without threshold filtering.
+- `diff-only.png`: Clean canvas showing only mismatched pixels.
+
+*(To generate only one specific mode, pass `--mode overlay|blend|diff-only|side-by-side|annotated -o path.png`.)*
+
+### Step 5: Diagnose Visually & Fix in Priority Order
+1. Inspect `warnings` in the JSON output first (if there is a width/DPR mismatch warning, fix viewport/DPR and re-capture before editing CSS!).
+2. Open and visually inspect `annotated.png` (and `side-by-side.png` / `blend.png` if needed) alongside the JSON `regions[]` coordinates.
+3. Read [references/reading-red-blue-diff.md](./references/reading-red-blue-diff.md) for interpreting Red/Blue directional shifts and prioritizing CSS fixes:
+   - Fix **Layout & Container Geometry** first → **Spacing & Alignment** → **Typography (size / line-height / weight)** → **Colors / Borders / Radius / Shadows**.
+
+### Step 6: Re-Capture, Verify & Clean Up
+1. After editing code, re-capture `.ui-align-tmp/actual.png` and re-run `ui-align diff`.
+2. Verify `matchRate` improves and Red/Blue ghosting disappears on target regions. Repeat until fidelity meets expectations (typically ≥ 97–99% for mocked static layouts, accounting for minor OS font rendering).
+3. Remove temporary `.ui-align-tmp/` files and any temporary mock code, then verify `git status` / `git diff` is clean except for intended UI fixes.

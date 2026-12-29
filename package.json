@@ -1,0 +1,63 @@
+{
+  "name": "@xh36/ui-align",
+  "version": "0.1.0",
+  "description": "Cross-agent Skill + CLI for visual UI fidelity comparison via Red-Blue (Design=Red, Actual=Blue) overlay diffs, viewport inspection, and fallback page capture.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "bin": {
+    "ui-align": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "skills",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsup --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "prepublishOnly": "npm run typecheck && npm run build && npm test"
+  },
+  "keywords": [
+    "ui-align",
+    "visual-diff",
+    "red-blue-overlay",
+    "design-fidelity",
+    "agent-skill",
+    "claude-code",
+    "cursor",
+    "codex",
+    "antigravity",
+    "cli"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Xhhhhhhhhhhhhh/ui-align.git"
+  },
+  "engines": {
+    "node": ">=18.18.0"
+  },
+  "dependencies": {
+    "@clack/prompts": "^0.10.1",
+    "commander": "^13.1.0",
+    "picocolors": "^1.1.1",
+    "playwright-core": "^1.52.0",
+    "sharp": "^0.34.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "tsup": "^8.4.0",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.3"
+  }
+}
