@@ -62,7 +62,8 @@ function hasManySiblings(
   x1: number,
   y1: number,
   width: number,
-  height: number
+  height: number,
+  channelTolerance = 6
 ): boolean {
   const x0 = Math.max(x1 - 1, 0);
   const y0 = Math.max(y1 - 1, 0);
@@ -71,15 +72,20 @@ function hasManySiblings(
   const pos = (y1 * width + x1) * 4;
   let zeroes = x1 === x0 || x1 === x2 || y1 === y0 || y1 === y2 ? 1 : 0;
 
+  const r0 = img[pos] ?? 0;
+  const g0 = img[pos + 1] ?? 0;
+  const b0 = img[pos + 2] ?? 0;
+  const a0 = img[pos + 3] ?? 255;
+
   for (let x = x0; x <= x2; x++) {
     for (let y = y0; y <= y2; y++) {
       if (x === x1 && y === y1) continue;
       const pos2 = (y * width + x) * 4;
       if (
-        img[pos] === img[pos2] &&
-        img[pos + 1] === img[pos2 + 1] &&
-        img[pos + 2] === img[pos2 + 2] &&
-        img[pos + 3] === img[pos2 + 3]
+        Math.abs(r0 - (img[pos2] ?? 0)) <= channelTolerance &&
+        Math.abs(g0 - (img[pos2 + 1] ?? 0)) <= channelTolerance &&
+        Math.abs(b0 - (img[pos2 + 2] ?? 0)) <= channelTolerance &&
+        Math.abs(a0 - (img[pos2 + 3] ?? 255)) <= channelTolerance
       ) {
         zeroes++;
         if (zeroes > 2) return true;
@@ -95,8 +101,11 @@ export function isAntiAliased(
   y1: number,
   width: number,
   height: number,
-  img2: Uint8Array
+  img2: Uint8Array,
+  options: { channelTolerance?: number; lumaZeroTolerance?: number } = {}
 ): boolean {
+  const channelTolerance = options.channelTolerance ?? 6;
+  const lumaZeroTolerance = options.lumaZeroTolerance ?? 3;
   const x0 = Math.max(x1 - 1, 0);
   const y0 = Math.max(y1 - 1, 0);
   const x2 = Math.min(x1 + 1, width - 1);
@@ -115,7 +124,7 @@ export function isAntiAliased(
       if (x === x1 && y === y1) continue;
       const delta = colorDelta(img, img, pos, (y * width + x) * 4, true);
 
-      if (delta === 0) {
+      if (Math.abs(delta) <= lumaZeroTolerance) {
         zeroes++;
         if (zeroes > 2) return false;
       } else if (delta < min) {
@@ -133,9 +142,9 @@ export function isAntiAliased(
   if (min === 0 || max === 0) return false;
 
   return (
-    (hasManySiblings(img, minX, minY, width, height) &&
-      hasManySiblings(img2, minX, minY, width, height)) ||
-    (hasManySiblings(img, maxX, maxY, width, height) &&
-      hasManySiblings(img2, maxX, maxY, width, height))
+    (hasManySiblings(img, minX, minY, width, height, channelTolerance) &&
+      hasManySiblings(img2, minX, minY, width, height, channelTolerance)) ||
+    (hasManySiblings(img, maxX, maxY, width, height, channelTolerance) &&
+      hasManySiblings(img2, maxX, maxY, width, height, channelTolerance))
   );
 }

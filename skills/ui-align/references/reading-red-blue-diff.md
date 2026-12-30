@@ -26,13 +26,18 @@ When an element is present in both images but shifted by a few pixels, you will 
 
 ---
 
-## 3. Using the 5 Output Views Effectively
+## 3. Using the 5 Output Views, Shift Vectors & 90% Gate Effectively
 
-1. **Start with `annotated.png` + JSON `regions[]`**:
-   - Each dashed box (`#1`, `#2`, ...) corresponds to `regions[i]` sorted by largest `diffPixels` first.
-   - Use `[x, y, width, height]` and `kind` (`shift`, `missing-in-actual`, `extra-in-actual`, `color-mismatch`) to locate the exact DOM component immediately.
+1. **Check `gate` & `regions[].shift` in JSON FIRST**:
+   - `gate.passed` enforces **`matchRate >= 90%`** (`--min-match 90`) AND **every region shift `<= 3px`** (`--max-shift 3`). Do **NOT** declare completion while `gate.passed === false`!
+   - Each dashed box (`#1`, `#2`, ...) in `annotated.png` corresponds to `regions[i]` sorted by largest `diffPixels` first.
+   - For `shift` regions, read `regions[i].shift` (`{ dx, dy, confidence }`) directly:
+     - `dx > 0` → Actual is shifted **RIGHT** by `dx` px → decrease `margin-left` / `padding-left` / `left` (move left).
+     - `dx < 0` → Actual is shifted **LEFT** by `|dx|` px → move right.
+     - `dy > 0` → Actual is shifted **DOWN** by `dy` px → move up.
+     - `dy < 0` → Actual is shifted **UP** by `|dy|` px → move down.
 2. **Check `overlay.png`** for clean full-page visual context without boxes.
-3. **Check `side-by-side.png`** when a region is ambiguous (e.g., to tell whether a Purple region is a wrong button background or a wrong text color).
+3. **Check `side-by-side.png`** (includes the `PASS` / `FAIL (<90%)` badge) when a region is ambiguous (e.g., to tell whether a Purple region is a wrong button background or a wrong text color).
 4. **Check `blend.png`** when doing 1–2px micro-alignment of borders, icons, or typography baselines without threshold filtering.
 5. **Check `diff-only.png`** to quickly spot tiny scattered differences across a dense page.
 

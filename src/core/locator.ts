@@ -36,6 +36,8 @@ export interface LocateResult {
   targetScaledDimensions: { width: number; height: number };
   scaleApplied: number;
   match: LocateMatch;
+  /** Crop rectangle in native high-resolution target coordinates (preserved without downsampling when target is sharper than template) */
+  sourceCropRect?: Rect;
   runnerUp?: LocateMatch;
   warnings: string[];
   preview?: string;
@@ -495,28 +497,75 @@ export async function locateAndCrop(
   }
 
   await fsp.mkdir(path.dirname(absOut), { recursive: true });
-  await sharp(tgtPngBuf)
-    .extract({
-      left: cropX,
-      top: cropY,
-      width: cropW,
-      height: cropH,
-    })
-    .png()
-    .toFile(absOut);
+
+  // When target is higher resolution than template (scaleApplied < 1), crop directly from the
+  // original high-resolution target so we NEVER degrade crisp @2x/@3x screenshots by downsampling.
+  const preserveNativeHighRes = scaleApplied < 0.999;
+  let sourceCropRect: Rect;
+
+  if (preserveNativeHighRes) {
+    const srcX = Math.max(0, Math.min(origW - 1, Math.round(cropX / scaleApplied)));
+    const srcY = Math.max(0, Math.min(origH - 1, Math.round(cropY / scaleApplied)));
+    const srcW = Math.max(1, Math.min(origW - srcX, Math.round(cropW / scaleApplied)));
+    const srcH = Math.max(1, Math.min(origH - srcY, Math.round(cropH / scaleApplied)));
+    sourceCropRect = { x: srcX, y: srcY, width: srcW, height: srcH };
+
+    await sharp(absTarget)
+      .rotate()
+      .extract({
+        left: srcX,
+        top: srcY,
+        width: srcW,
+        height: srcH,
+      })
+      .png({ compressionLevel: 6, adaptiveFiltering: true, palette: false })
+      .toFile(absOut);
+  } else {
+    sourceCropRect = { x: cropX, y: cropY, width: cropW, height: cropH };
+    await sharp(tgtPngBuf)
+      .extract({
+        left: cropX,
+        top: cropY,
+        width: cropW,
+        height: cropH,
+      })
+      .png({ compressionLevel: 6, adaptiveFiltering: true, palette: false })
+      .toFile(absOut);
+  }
 
   let previewOut: string | undefined;
   if (options.preview) {
     previewOut = path.resolve(options.preview);
-    await renderCropPreview(tgtPngBuf, scaledW, scaledH, previewOut, match, {
-      label: `MATCH (${match.score.toFixed(2)}) [${match.x},${match.y} ${match.width}x${match.height}]`,
-      ...(isAmbiguous && runnerUp
-        ? {
-            runnerUpRect: runnerUp,
-            runnerUpLabel: `#2 (${runnerUp.score.toFixed(2)}) [${runnerUp.x},${runnerUp.y}]`,
-          }
-        : {}),
-    });
+    if (preserveNativeHighRes) {
+      const runnerUpNative: Rect | undefined =
+        isAmbiguous && runnerUp
+          ? {
+              x: Math.max(0, Math.min(origW - 1, Math.round(runnerUp.x / scaleApplied))),
+              y: Math.max(0, Math.min(origH - 1, Math.round(runnerUp.y / scaleApplied))),
+              width: Math.max(1, Math.round(runnerUp.width / scaleApplied)),
+              height: Math.max(1, Math.round(runnerUp.height / scaleApplied)),
+            }
+          : undefined;
+      await renderCropPreview(absTarget, origW, origH, previewOut, sourceCropRect, {
+        label: `MATCH (${match.score.toFixed(2)}) [${sourceCropRect.x},${sourceCropRect.y} ${sourceCropRect.width}x${sourceCropRect.height}]`,
+        ...(runnerUpNative && runnerUp
+          ? {
+              runnerUpRect: runnerUpNative,
+              runnerUpLabel: `#2 (${runnerUp.score.toFixed(2)}) [${runnerUpNative.x},${runnerUpNative.y}]`,
+            }
+          : {}),
+      });
+    } else {
+      await renderCropPreview(tgtPngBuf, scaledW, scaledH, previewOut, match, {
+        label: `MATCH (${match.score.toFixed(2)}) [${match.x},${match.y} ${match.width}x${match.height}]`,
+        ...(isAmbiguous && runnerUp
+          ? {
+              runnerUpRect: runnerUp,
+              runnerUpLabel: `#2 (${runnerUp.score.toFixed(2)}) [${runnerUp.x},${runnerUp.y}]`,
+            }
+          : {}),
+      });
+    }
   }
 
   return {
@@ -529,6 +578,7 @@ export async function locateAndCrop(
     targetScaledDimensions: { width: scaledW, height: scaledH },
     scaleApplied: Number(scaleApplied.toFixed(4)),
     match,
+    sourceCropRect,
     ...(runnerUp ? { runnerUp } : {}),
     warnings,
     ...(previewOut ? { preview: previewOut } : {}),

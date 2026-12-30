@@ -6,12 +6,14 @@ import { alignImages, rgbToLuma } from './image-loader.js';
 import {
   buildAnnotationSvg,
   detectDiffRegions,
+  estimateRegionShifts,
   PIXEL_ACTUAL_ONLY,
   PIXEL_COLOR_DIFF,
   PIXEL_DESIGN_ONLY,
   PIXEL_MATCH,
 } from './region-detector.js';
 import type {
+  DiffGate,
   DiffOptions,
   DiffOutputs,
   DiffRegion,
@@ -19,6 +21,12 @@ import type {
   OverlayMode,
   ThemePolarity,
 } from './types.js';
+
+const LOSSLESS_PNG_OPTS = {
+  compressionLevel: 6,
+  adaptiveFiltering: true,
+  palette: false,
+} as const;
 
 function clampByte(v: number): number {
   if (v < 0) return 0;
@@ -130,21 +138,36 @@ function buildLegendBarSvg(
   width: number,
   matchRate: number,
   regionCount: number,
-  title?: string
+  title?: string,
+  gate?: DiffGate
 ): { svg: Buffer; height: number } {
   const safeTitle = (title ?? 'ui-align Red-Blue Diff')
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;');
-  const stats = `Match: ${matchRate.toFixed(2)}% | Regions: ${regionCount}`;
+  const gateLabelRaw = gate
+    ? gate.passed
+      ? 'PASS'
+      : gate.actualMatch < gate.minMatch
+        ? `FAIL (<${gate.minMatch}%)`
+        : `FAIL (SHIFT>${gate.maxShift}px)`
+    : '';
+  const gateLabel = gateLabelRaw
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;');
+  const gateLabelPlainLen = gateLabelRaw.length;
+  const gateColor = gate?.passed ? '#16a34a' : '#dc2626';
+  const stats = `Match: ${matchRate.toFixed(2)}% | Regions: ${regionCount}${gateLabel ? ` | ${gateLabel}` : ''}`;
 
   // Use a clean 2-row header on narrower widths (< 860px) so text never collides
   if (width < 860) {
     const barHeight = 58;
+    const statsColor = gate ? (gate.passed ? '#86efac' : '#fca5a5') : '#cbd5e1';
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${barHeight}" viewBox="0 0 ${width} ${barHeight}">
       <rect x="0" y="0" width="${width}" height="${barHeight}" fill="#0f172a" />
       <text x="14" y="22" fill="#f8fafc" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="13" font-weight="700">${safeTitle}</text>
-      <text x="${width - 14}" y="22" text-anchor="end" fill="#cbd5e1" font-family="ui-monospace, monospace" font-size="11">${stats}</text>
+      <text x="${width - 14}" y="22" text-anchor="end" fill="${statsColor}" font-family="ui-monospace, monospace" font-size="11" font-weight="700">${stats}</text>
       <circle cx="20" cy="43" r="5" fill="#ef2828" />
       <text x="30" y="47" fill="#fca5a5" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11">Red = Design</text>
       <circle cx="132" cy="43" r="5" fill="#2563eb" />
@@ -156,7 +179,16 @@ function buildLegendBarSvg(
   }
 
   const barHeight = 40;
-  const legendStart = Math.max(260, Math.floor(width * 0.34));
+  const legendStart = Math.max(250, Math.floor(width * 0.30));
+  const badgeW = gate ? Math.max(54, gateLabelPlainLen * 7 + 16) : 0;
+  const badgeX = width - 14 - badgeW;
+  const statsRightX = gate ? badgeX - 10 : width - 16;
+  const statsOnly = `Match: ${matchRate.toFixed(2)}% | Regions: ${regionCount}`;
+  const badgeSvg = gate
+    ? `<rect x="${badgeX}" y="10" width="${badgeW}" height="20" rx="4" fill="${gateColor}" />
+       <text x="${badgeX + Math.floor(badgeW / 2)}" y="24" text-anchor="middle" fill="#ffffff" font-family="ui-monospace, monospace" font-size="11" font-weight="700">${gateLabel}</text>`
+    : '';
+
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${barHeight}" viewBox="0 0 ${width} ${barHeight}">
     <rect x="0" y="0" width="${width}" height="${barHeight}" fill="#0f172a" />
     <text x="16" y="25" fill="#f8fafc" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="13" font-weight="700">${safeTitle}</text>
@@ -166,7 +198,8 @@ function buildLegendBarSvg(
     <text x="${legendStart + 136}" y="24" fill="#93c5fd" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12">Blue = Actual</text>
     <circle cx="${legendStart + 248}" cy="20" r="6" fill="#a855f7" />
     <text x="${legendStart + 260}" y="24" fill="#d8b4fe" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12">Purple = Color Diff</text>
-    <text x="${width - 16}" y="24" text-anchor="end" fill="#cbd5e1" font-family="ui-monospace, monospace" font-size="12">${stats}</text>
+    <text x="${statsRightX}" y="24" text-anchor="end" fill="#cbd5e1" font-family="ui-monospace, monospace" font-size="12">${statsOnly}</text>
+    ${badgeSvg}
   </svg>`;
 
   return { svg: Buffer.from(svg), height: barHeight };
@@ -179,7 +212,7 @@ async function saveRawPng(
   outPath: string,
   options: {
     annotateRegions?: DiffRegion[];
-    legend?: { matchRate: number; regionCount: number; title?: string };
+    legend?: { matchRate: number; regionCount: number; title?: string; gate?: DiffGate };
   } = {}
 ): Promise<void> {
   await fs.mkdir(path.dirname(outPath), { recursive: true });
@@ -194,12 +227,13 @@ async function saveRawPng(
   }
 
   if (options.legend) {
-    const renderedBase = await base.png().toBuffer();
+    const renderedBase = await base.png(LOSSLESS_PNG_OPTS).toBuffer();
     const { svg, height: barH } = buildLegendBarSvg(
       width,
       options.legend.matchRate,
       options.legend.regionCount,
-      options.legend.title
+      options.legend.title,
+      options.legend.gate
     );
     await sharp({
       create: {
@@ -213,12 +247,12 @@ async function saveRawPng(
         { input: svg, top: 0, left: 0 },
         { input: renderedBase, top: barH, left: 0 },
       ])
-      .png()
+      .png(LOSSLESS_PNG_OPTS)
       .toFile(outPath);
     return;
   }
 
-  await base.png().toFile(outPath);
+  await base.png(LOSSLESS_PNG_OPTS).toFile(outPath);
 }
 
 async function saveSideBySidePng(
@@ -228,39 +262,39 @@ async function saveSideBySidePng(
   width: number,
   height: number,
   outPath: string,
-  meta: { matchRate: number; regionCount: number }
+  meta: { matchRate: number; regionCount: number; gate?: DiffGate }
 ): Promise<void> {
   await fs.mkdir(path.dirname(outPath), { recursive: true });
   const gap = 8;
   const headerH = 34;
-  const legendH = 40;
   const totalW = width * 3 + gap * 2;
+
+  const { svg: legendSvg, height: legendH } = buildLegendBarSvg(
+    totalW,
+    meta.matchRate,
+    meta.regionCount,
+    'ui-align Side-by-Side Comparison',
+    meta.gate
+  );
   const totalH = height + headerH + legendH;
 
   const [designPng, overlayPng, actualPng] = await Promise.all([
     sharp(Buffer.from(design.buffer, design.byteOffset, design.byteLength), {
       raw: { width, height, channels: 4 },
     })
-      .png()
+      .png(LOSSLESS_PNG_OPTS)
       .toBuffer(),
     sharp(Buffer.from(overlay.buffer, overlay.byteOffset, overlay.byteLength), {
       raw: { width, height, channels: 4 },
     })
-      .png()
+      .png(LOSSLESS_PNG_OPTS)
       .toBuffer(),
     sharp(Buffer.from(actual.buffer, actual.byteOffset, actual.byteLength), {
       raw: { width, height, channels: 4 },
     })
-      .png()
+      .png(LOSSLESS_PNG_OPTS)
       .toBuffer(),
   ]);
-
-  const { svg: legendSvg } = buildLegendBarSvg(
-    totalW,
-    meta.matchRate,
-    meta.regionCount,
-    'ui-align Side-by-Side Comparison'
-  );
 
   const panelHeadersSvg = Buffer.from(
     `<svg xmlns="http://www.w3.org/2000/svg" width="${totalW}" height="${headerH}" viewBox="0 0 ${totalW} ${headerH}">
@@ -286,7 +320,7 @@ async function saveSideBySidePng(
       { input: overlayPng, top: legendH + headerH, left: width + gap },
       { input: actualPng, top: legendH + headerH, left: (width + gap) * 2 },
     ])
-    .png()
+    .png(LOSSLESS_PNG_OPTS)
     .toFile(outPath);
 }
 
@@ -562,15 +596,52 @@ export async function compareImages(
   const comparedPixels = Math.max(0, totalPixels - ignoredPixels);
   const diffRatio = comparedPixels > 0 ? diffPixels / comparedPixels : 0;
   const matchRate = Number(((1 - diffRatio) * 100).toFixed(4));
-  const regions = detectDiffRegions(diffMap, width, height, {
+  const rawRegions = detectDiffRegions(diffMap, width, height, {
     maxRegions: options.maxRegions ?? 20,
   });
+  const regions = estimateRegionShifts(rawRegions, design, actual, width, height);
+
+  const minMatch = options.minMatch ?? 90;
+  const maxShift = options.maxShift ?? 3;
+  const gateReasons: string[] = [];
+  let maxObservedShift = 0;
+
+  if (matchRate < minMatch) {
+    gateReasons.push(
+      `Match rate ${matchRate.toFixed(2)}% is below target ${minMatch}%`
+    );
+  }
+
+  for (const r of regions) {
+    if (r.shift && r.shift.confidence >= 0.12) {
+      const mag = Math.max(Math.abs(r.shift.dx), Math.abs(r.shift.dy));
+      if (mag > maxObservedShift) {
+        maxObservedShift = mag;
+      }
+      if (mag > maxShift) {
+        const dxStr = `${r.shift.dx >= 0 ? '+' : ''}${r.shift.dx}`;
+        const dyStr = `${r.shift.dy >= 0 ? '+' : ''}${r.shift.dy}`;
+        gateReasons.push(
+          `Region #${r.id} [${r.x},${r.y},${r.width}x${r.height}] shifted (${dxStr}px, ${dyStr}px), exceeding max ${maxShift}px`
+        );
+      }
+    }
+  }
+
+  const gate: DiffGate = {
+    passed: gateReasons.length === 0,
+    minMatch,
+    maxShift,
+    actualMatch: matchRate,
+    maxObservedShift,
+    reasons: gateReasons,
+  };
 
   const outputs = resolveOutputPaths(options.output, mode);
   const saveJobs: Promise<void>[] = [];
 
   const legendMeta = includeLegend
-    ? { matchRate, regionCount: regions.length }
+    ? { matchRate, regionCount: regions.length, gate }
     : undefined;
 
   if (outputs.overlay && overlayBuf) {
@@ -611,6 +682,7 @@ export async function compareImages(
           matchRate,
           regionCount: regions.length,
           title: 'ui-align Annotated Regions',
+          gate,
         },
       })
     );
@@ -621,6 +693,7 @@ export async function compareImages(
       saveSideBySidePng(design, overlayBuf, actual, width, height, outputs.sideBySide, {
         matchRate,
         regionCount: regions.length,
+        gate,
       })
     );
   }
@@ -641,6 +714,7 @@ export async function compareImages(
     aaIgnoredPixels,
     diffRatio: Number(diffRatio.toFixed(6)),
     matchRate,
+    gate,
     theme,
     warnings: aligned.warnings,
     regions,

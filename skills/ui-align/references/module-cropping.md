@@ -90,7 +90,9 @@ Workflow:
 
 ---
 
-## 3. Mandatory 5-Point Crop Verification Gate (保证裁剪正确性)
+## 3. Mandatory 5-Point Crop Verification Gate & Lossless Quality (保证裁剪正确性与高清无损)
+
+- **Lossless High-Res Guarantee**: Both `ui-align crop` and `ui-align locate` always output **lossless truecolor PNG**. When the actual screenshot has higher resolution than the design cutout (e.g. `@2x`/`@3x` actual vs `1x` design), `locate` maps the matched box back and extracts directly from the **original high-resolution screenshot** (`sourceCropRect`) without downsampling!
 
 Never trust a module crop blindly — verify all 5 points before running `diff` or editing CSS:
 

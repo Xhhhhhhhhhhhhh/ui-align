@@ -157,12 +157,19 @@ describe('grid, crop, locate, ignore-rect, and orientation-aware inspect', () =>
     expect(loc.match.x).toBe(0); // Locked X=0 so horizontal margin shift is NOT hidden!
     expect(loc.warnings.some((w) => w.includes('Width'))).toBe(true);
 
+    // High-res preservation: cropped actual keeps native 600px width instead of being downsampled to 400px
+    const croppedMeta = await sharp(aCropped).metadata();
+    expect(croppedMeta.width).toBe(600);
+    expect(croppedMeta.height).toBe(180);
+    expect(loc.sourceCropRect?.width).toBe(600);
+
     const diff = await compareImages(designBand, aCropped, {
       mode: 'overlay',
       output: path.join(tmpDir, 'margin-diff.png'),
     });
-    // The 16px horizontal shift (54 * 2/3 = 36 vs 20) MUST be detected!
-    expect(diff.diffPixels).toBeGreaterThan(1500);
+    // The horizontal shift MUST be detected at full 600px resolution!
+    expect(diff.width).toBe(600);
+    expect(diff.diffPixels).toBeGreaterThan(2500);
   });
 
   it('warns on ambiguous repeated cards and disambiguates with --search-rect', async () => {

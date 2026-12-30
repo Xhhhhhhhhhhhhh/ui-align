@@ -42,6 +42,9 @@ export interface AlignedImages {
   actualBounds: { width: number; height: number };
   theme: ThemePolarity;
   scaleApplied: number;
+  scaledTarget?: 'design' | 'actual' | 'none';
+  designFormat?: string;
+  actualFormat?: string;
   warnings: string[];
 }
 
@@ -50,6 +53,15 @@ export type DiffRegionKind =
   | 'missing-in-actual'
   | 'extra-in-actual'
   | 'color-mismatch';
+
+export interface DiffRegionShift {
+  /** Horizontal offset of Actual relative to Design in canvas px (+dx = Actual is right of Design; fix by moving left) */
+  dx: number;
+  /** Vertical offset of Actual relative to Design in canvas px (+dy = Actual is below Design; fix by moving up) */
+  dy: number;
+  /** Relative luminance error reduction (0..1) when applying this shift */
+  confidence: number;
+}
 
 export interface DiffRegion {
   id: number;
@@ -66,7 +78,17 @@ export interface DiffRegion {
   actualRatio: number;
   colorDiffRatio: number;
   kind: DiffRegionKind;
+  shift?: DiffRegionShift;
   summary: string;
+}
+
+export interface DiffGate {
+  passed: boolean;
+  minMatch: number;
+  maxShift: number;
+  actualMatch: number;
+  maxObservedShift: number;
+  reasons: string[];
 }
 
 export interface DiffOutputs {
@@ -94,6 +116,8 @@ export interface DiffOptions {
   ignoreRects?: DiffRect[];
   legend?: boolean;
   maxRegions?: number;
+  minMatch?: number;
+  maxShift?: number;
 }
 
 export interface DiffResult {
@@ -110,6 +134,7 @@ export interface DiffResult {
   aaIgnoredPixels: number;
   diffRatio: number;
   matchRate: number;
+  gate: DiffGate;
   theme: ThemePolarity;
   warnings: string[];
   regions: DiffRegion[];

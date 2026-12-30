@@ -1,6 +1,6 @@
 export { compareImages } from './core/red-blue-overlay.js';
 export { alignImages, detectThemePolarity, inspectImage } from './core/image-loader.js';
-export { capturePage, findBrowserExecutable } from './core/capture.js';
+export { capturePage, findBrowserExecutable, orderRoutesForPlaywright } from './core/capture.js';
 export {
   cropImage,
   parseBandString,
@@ -25,11 +25,13 @@ export {
 } from './registry/agents.js';
 export type {
   AlignedImages,
+  DiffGate,
   DiffOptions,
   DiffOutputs,
   DiffRect,
   DiffRegion,
   DiffRegionKind,
+  DiffRegionShift,
   DiffResult,
   FitStrategy,
   ImageInfo,

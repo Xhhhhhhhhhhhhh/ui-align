@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { orderRoutesForPlaywright } from '../src/core/capture.js';
 import { inspectImage } from '../src/core/image-loader.js';
 import { compareImages } from '../src/core/red-blue-overlay.js';
 
@@ -275,5 +276,97 @@ describe('compareImages & red-blue overlay engine', () => {
     expect(twoX?.width).toBe(375);
     expect(twoX?.height).toBe(812);
     expect(twoX?.likely).toBe(true);
+  });
+
+  it('preserves high-res actual resolution when design is lower resolution (never downsamples actual)', async () => {
+    const design1x = `<svg xmlns="http://www.w3.org/2000/svg" width="360" height="80">
+      <rect width="360" height="80" fill="#dc2626"/>
+      <rect x="20" y="20" width="100" height="40" fill="#ffffff"/>
+    </svg>`;
+    const actual2x = `<svg xmlns="http://www.w3.org/2000/svg" width="720" height="160">
+      <rect width="720" height="160" fill="#dc2626"/>
+      <rect x="40" y="40" width="200" height="80" fill="#ffffff"/>
+    </svg>`;
+
+    const dPath = await svgToPng(design1x, path.join(tmpDir, 'hires-d.png'));
+    const aPath = await svgToPng(actual2x, path.join(tmpDir, 'hires-a.png'));
+    const outDir = path.join(tmpDir, 'out-hires');
+
+    const res = await compareImages(dPath, aPath, { output: outDir });
+
+    expect(res.width).toBe(720);
+    expect(res.height).toBe(160);
+    expect(res.matchRate).toBeGreaterThanOrEqual(95);
+    expect(res.gate.passed).toBe(true);
+    expect(res.warnings.some((w) => w.includes('lower resolution'))).toBe(true);
+
+    const overlayMeta = await sharp(res.outputs.overlay!).metadata();
+    expect(overlayMeta.width).toBe(720);
+    expect(overlayMeta.height).toBe(160);
+  });
+
+  it('estimates per-region (dx, dy) shift vector and enforces default 90% / 3px completion gate', async () => {
+    const designSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="360" height="160">
+      <rect width="360" height="160" fill="#ffffff"/>
+      <rect x="40" y="60" width="120" height="40" rx="6" fill="#0f172a"/>
+    </svg>`;
+    // Shifted 10px right and 6px down -> matchRate stays >90% (small box on big white canvas),
+    // yet gate MUST fail because shift (10px) exceeds maxShift (3px)!
+    const actualSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="360" height="160">
+      <rect width="360" height="160" fill="#ffffff"/>
+      <rect x="50" y="66" width="120" height="40" rx="6" fill="#0f172a"/>
+    </svg>`;
+
+    const dPath = await svgToPng(designSvg, path.join(tmpDir, 'gate-d.png'));
+    const aPath = await svgToPng(actualSvg, path.join(tmpDir, 'gate-a.png'));
+    const outDir = path.join(tmpDir, 'out-gate');
+
+    const res = await compareImages(dPath, aPath, { output: outDir });
+
+    expect(res.matchRate).toBeGreaterThan(90);
+    expect(res.regions[0]?.shift).toBeDefined();
+    expect(res.regions[0]?.shift?.dx).toBe(10);
+    expect(res.regions[0]?.shift?.dy).toBe(6);
+    expect(res.gate.passed).toBe(false);
+    expect(res.gate.minMatch).toBe(90);
+    expect(res.gate.maxShift).toBe(3);
+    expect(res.gate.maxObservedShift).toBe(10);
+    expect(res.gate.reasons.some((r) => r.includes('shifted'))).toBe(true);
+    expect(fs.existsSync(res.outputs.sideBySide!)).toBe(true);
+    expect(fs.existsSync(res.outputs.annotated!)).toBe(true);
+  });
+
+  it('fails completion gate when matchRate is below 90% and renders FAIL badge cleanly', async () => {
+    const designSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="120">
+      <rect width="300" height="120" fill="#ffffff"/>
+      <rect x="20" y="20" width="200" height="80" fill="#1e293b"/>
+    </svg>`;
+    const actualSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="120">
+      <rect width="300" height="120" fill="#ffffff"/>
+      <rect x="80" y="20" width="200" height="80" fill="#1e293b"/>
+    </svg>`;
+
+    const dPath = await svgToPng(designSvg, path.join(tmpDir, 'low-d.png'));
+    const aPath = await svgToPng(actualSvg, path.join(tmpDir, 'low-a.png'));
+    const outDir = path.join(tmpDir, 'out-low');
+
+    const res = await compareImages(dPath, aPath, { output: outDir });
+
+    expect(res.matchRate).toBeLessThan(90);
+    expect(res.gate.passed).toBe(false);
+    expect(res.gate.reasons.some((r) => r.includes('below target 90%'))).toBe(true);
+    expect(fs.existsSync(res.outputs.sideBySide!)).toBe(true);
+    expect(fs.existsSync(res.outputs.annotated!)).toBe(true);
+  });
+
+  it('reverses mock routes so top-to-bottom priority wins under Playwright LIFO matching', () => {
+    const ordered = orderRoutesForPlaywright([
+      { url: '**/prod/prodInfo/info*', body: { ok: 1 } },
+      { url: '**/prod/prodInfo/dynamic*', body: { ok: 2 } },
+      { url: '**/api/**', body: { fallback: true } },
+    ]);
+    // Catch-all is registered first (lowest priority in Playwright LIFO), specific route last (highest priority)
+    expect(ordered[0]?.url).toBe('**/api/**');
+    expect(ordered[2]?.url).toBe('**/prod/prodInfo/info*');
   });
 });

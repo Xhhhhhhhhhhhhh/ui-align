@@ -65,29 +65,34 @@ WeChat Mini Program runs a dual-thread architecture (WXML/WXSS or Skyline). **Ne
 
 ## 3. Web / H5 / Desktop Browser
 
-### Capturing Clean Frames in Browser Tools (Playwright / Agent Browser / DevTools)
-1. **Wait for settled rendering**:
+### Capturing Clean, Lossless High-Resolution Frames in Browser Tools (Playwright / Agent Browser / DevTools)
+1. **Always preserve high-DPI lossless PNG quality**:
+   - Capture with `type: 'png'` and `scale: 'device'` (native `@2x` / `@3x` Retina pixels — never lossy JPEG and never downscaled CSS 1x screenshots).
+   - Never shrink a crisp `@2x` actual screenshot down to match a blurry `1x` design crop; `ui-align diff --fit auto` automatically preserves the higher resolution.
+2. **Wait for settled rendering**:
    - Wait for network idle, web fonts (`document.fonts.ready`), and all images (`img.complete`) to finish decoding, plus any page transition to settle.
-2. **Animations & Scrollbars (Optional, Browser-Only)**:
+3. **Animations & Scrollbars (Optional, Browser-Only)**:
    - In Playwright, prefer the built-in screenshot option `animations: 'disabled'` and `reducedMotion: 'reduce'` on the browser context instead of mutating app styles.
    - Only if a desktop browser's classic scrollbar shifts horizontal layout width (e.g. 15px on Windows/Linux) compared to a scrollbar-free design mockup, hide scrollbars at capture time or use `--hide-scrollbars`.
-3. **Using `ui-align capture` (Web/H5 Fallback When Agent Has No Browser Tool)**:
-   If your Agent environment has no built-in browser or MCP screenshot tool, use `ui-align capture` (auto-detects local Chrome/Chromium/Edge):
+4. **Using `ui-align capture` (Web/H5 Fallback When Agent Has No Browser Tool)**:
+   If your Agent environment has no built-in browser or MCP screenshot tool, use `ui-align capture` (auto-detects local Chrome/Chromium/Edge, outputs lossless high-DPI PNG, defaults to `@2x` when `--design`/`--dpr` are omitted):
    ```bash
    # Auto-sync viewport & DPR directly from the design image
    npx -y @xh36/ui-align capture http://localhost:3000/profile \
      -o ui-align-output/actual.png \
      --design ./design/profile@2x.png
 
-   # Full-page capture with explicit DPR, state click, and mock JSON
+   # Module capture with explicit DPR, mock JSON, hiding floating widgets, state eval, and lossless post-crop
    npx -y @xh36/ui-align capture http://localhost:3000/orders \
-     -o ui-align-output/actual.png \
-     --design ./design/orders-full.png \
-     --dpr 2 \
-     --full-page \
+     -o ui-align-output/actual-card.png \
+     --width 375 --height 812 --dpr 2 \
+     --selector ".price-area" \
      --mock ui-align-output/mock.json \
-     --click "[data-testid='tab-pending']" \
-     --wait-for ".order-list-item"
+     --wait-for ".price-area" \
+     --hide ".floating-cart" \
+     --click "[data-testid='expand-btn']" \
+     --eval "/* optional JS state toggle */" \
+     --crop 0,0,718,128
    ```
    *(Pass `--animations` or `--scrollbars` if you want to keep native browser animations or scrollbars untouched.)*
 

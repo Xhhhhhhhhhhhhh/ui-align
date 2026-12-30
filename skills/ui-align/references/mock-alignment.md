@@ -24,6 +24,7 @@ Check the design mockup for these common dynamic elements and align them:
 Intercept backend API requests in the browser/Playwright session and fulfill them with JSON matching the design mockup.
 
 **With `ui-align capture --mock ui-align-output/mock.json`:**
+*(Note: `routes` are matched **top-to-bottom** — put specific API paths first and generic catch-all fallbacks like `**/api/**` at the bottom.)*
 ```json
 {
   "freezeTime": "2026-01-15T10:30:00Z",
@@ -34,7 +35,7 @@ Intercept backend API requests in the browser/Playwright session and fulfill the
   },
   "routes": [
     {
-      "url": "**/api/user/profile",
+      "url": "**/api/user/profile*",
       "status": 200,
       "body": {
         "name": "陈明",
@@ -46,10 +47,18 @@ Intercept backend API requests in the browser/Playwright session and fulfill the
       "url": "**/api/orders*",
       "method": "GET",
       "bodyFile": "./mock-orders.json"
+    },
+    {
+      "url": "**/api/**",
+      "status": 200,
+      "body": { "error": 0, "data": null }
     }
   ],
+  "hideSelectors": [".floating-cart-widget", ".live-chat-bubble"],
+  "waitFor": ".dashboard-ready",
   "click": ["[data-testid='tab-overview']"],
-  "waitFor": ".dashboard-ready"
+  "eval": ["/* optional JS to toggle framework state when click is insufficient */"],
+  "crop": "0,0,750,200"
 }
 ```
 

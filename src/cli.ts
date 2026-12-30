@@ -18,7 +18,7 @@ program
   .description(
     'Cross-agent Skill + CLI for visual UI fidelity comparison (Red = Design, Blue = Actual)'
   )
-  .version('0.1.4');
+  .version('0.1.5');
 
 program
   .command('diff <design> <actual>')
@@ -50,7 +50,10 @@ program
   )
   .option('--legend', 'Add a Red/Blue/Purple legend header bar on single overlays', false)
   .option('--max-regions <n>', 'Maximum number of diff bounding boxes to report', '20')
-  .option('--fail-under <percent>', 'Exit with code 2 if matchRate is below this percentage')
+  .option('--min-match <percent>', 'Completion gate minimum matchRate percentage (default: 90)', '90')
+  .option('--max-shift <px>', 'Completion gate maximum allowed per-region shift in canvas px (default: 3)', '3')
+  .option('--strict-gate', 'Exit with code 2 when completion gate fails (matchRate < minMatch or shift > maxShift)', false)
+  .option('--fail-under <percent>', 'Shorthand to set --min-match and exit with code 2 if matchRate is below this percentage')
   .option('--json', 'Output machine-readable JSON report', false)
   .action(async (design, actual, opts) => {
     await runDiffCommand(design, actual, opts);
@@ -90,14 +93,27 @@ program
   .option('--scrollbars', 'Keep browser scrollbars visible', false)
   .option('--freeze-time <iso>', 'Freeze Date.now() / new Date() to ISO timestamp')
   .option('--seed-random <n>', 'Deterministic seed for Math.random()')
-  .option('--mock <file>', 'Path to JSON mock config (API routes, storage, CSS, clicks)')
+  .option('--mock <file>', 'Path to JSON mock config (API routes, storage, CSS, hide, clicks, eval, crop)')
   .option('--css <styles>', 'Inject extra CSS before capture')
+  .option(
+    '--hide <selector>',
+    'Hide matching DOM element(s) before screenshot (repeatable, e.g. floating widgets)',
+    (val, prev: string[]) => [...prev, val],
+    []
+  )
   .option(
     '--click <selector>',
     'Click selector(s) before screenshot (repeatable)',
     (val, prev: string[]) => [...prev, val],
     []
   )
+  .option(
+    '--eval <js>',
+    'Run JS snippet(s) in page context before screenshot (repeatable, e.g. toggle component state)',
+    (val, prev: string[]) => [...prev, val],
+    []
+  )
+  .option('--crop <x,y,w,h>', 'Losslessly crop captured PNG to exact physical pixel rect after screenshot')
   .option('--executable-path <path>', 'Explicit Chrome/Chromium/Edge binary path')
   .option('--timeout <ms>', 'Navigation/action timeout in ms', '30000')
   .option('--json', 'Output machine-readable JSON', false)

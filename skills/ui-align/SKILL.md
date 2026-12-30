@@ -28,8 +28,8 @@ Use this skill whenever the user provides a **flat design mockup image** (attach
 
 Before capturing or diffing, verify you have all four items below. If any required item is missing, ask the user concisely before proceeding:
 
-1. **Design Mockup Image & Purity Check (设计稿图片与纯净度检查)**:
-   - Local file path (PNG / JPEG / WebP).
+1. **Design Mockup Image, Quality & Purity Check (设计稿图片、清晰度与纯净度检查)**:
+   - Local file path — **strongly prefer lossless high-DPI PNG (`@2x` / `@3x`)** over low-res compressed JPEG screenshots (JPEG ringing around text drags down pixel `matchRate`). If only a blurry low-res JPEG is available, note the quality caveat upfront and never downscale the actual screenshot to match it (`ui-align diff --fit auto` automatically preserves the sharper high-res resolution).
    - **Check for annotations / extra canvas FIRST**: Does the image contain side white/gray annotation callouts (旁边白色标注区), Figma canvas padding, phone bezels, or multiple screens? If yes, strip it to the pure UI frame first (`grid` → `crop --rect --preview`) before inspecting dimensions!
    - Clarify or inspect the pure UI frame's **logical canvas width vs export DPR** (`1x` / `2x` / `3x`), and whether it represents a **single viewport (首屏)** or a **full scrollable page (整页长图)**.
 2. **Comparison Scope (对比范围：整页 vs 单模块)**:
@@ -55,17 +55,20 @@ Before capturing or diffing, verify you have all four items below. If any requir
 
 Red-Blue diffing only exposes real CSS/layout bugs cleanly when **size** and **content** are aligned first.
 
-### Rule A: Match Screenshot Dimensions, DPR & Frame Scope to the Design (尺寸、倍率与截图范围一致)
+### Rule A: Match Screenshot Dimensions, DPR, Lossless Quality & Frame Scope (尺寸、高清无损与截图范围一致)
 1. Always inspect the design first:
    ```bash
    npx -y @xh36/ui-align inspect <design.png> --json
    ```
-2. Match the target viewport / device model and scale (`dpr`) to the design's logical size (e.g., `2880×1800 @2x` → `1440×900, dpr 2`; `750×1624 @2x` → `375×812, dpr 2`).
-3. Match the **crop scope** (viewport vs full-page; whether system status bar, Mini Program native nav bar / capsule button, or bottom safe area / TabBar are included in the design).
-4. **Capture a clean, settled frame without relying on unsupported CSS hacks**:
+2. **Always capture and crop in lossless PNG at full native DPR (`@2x` / `@3x` for mobile, matched DPR for desktop)**:
+   - Never save intermediate screenshots or cropped modules as lossy JPEG, and never downscale crisp `@2x`/`@3x` captures to match a low-res 1x design.
+   - `ui-align capture`, `crop`, and `locate` all output lossless truecolor PNG at native high resolution, and `ui-align diff --fit auto` preserves the higher resolution automatically.
+3. Match the target viewport / device model and scale (`dpr`) to the design's logical size (e.g., `2880×1800 @2x` → `1440×900, dpr 2`; `750×1624 @2x` → `375×812, dpr 2`).
+4. Match the **crop scope** (viewport vs full-page; whether system status bar, Mini Program native nav bar / capsule button, or bottom safe area / TabBar are included in the design).
+5. **Capture a clean, settled frame without relying on unsupported CSS hacks**:
    - Wait until page transitions, skeleton screens, fonts, and images have fully settled before taking the screenshot; pause continuous animations (e.g. carousels/swipers) on the exact frame shown in the design.
    - **Do NOT assume you can inject Web CSS** (such as `* { animation: none }` or `::-webkit-scrollbar`) in non-Web runtimes like **WeChat Mini Program (微信小程序)** — WXSS forbids universal `*` selectors and has no Web DOM. Use platform-native capture & stabilization methods instead.
-5. For platform-specific guides (Web/H5 & 微信小程序), read [references/viewport-and-capture.md](./references/viewport-and-capture.md).
+6. For platform-specific guides (Web/H5 & 微信小程序), read [references/viewport-and-capture.md](./references/viewport-and-capture.md).
 
 ### Rule B: Align Page Content with the Design via Mock (通过 Mock 保证内容一致)
 If text length, item count, dates, avatars, or chart numbers differ from the design, the Red-Blue overlay will be flooded with false-positive differences that hide real spacing/font bugs.
@@ -112,8 +115,12 @@ Record `width`, `height`, `theme` (`light`/`dark`), and distinguish **logical ca
   npx -y @xh36/ui-align capture http://localhost:5173/target \
     -o ui-align-output/actual.png \
     --design <design-clean.png> \
-    [--selector ".target-card"] [--dpr 2] [--full-page] [--mock ui-align-output/mock.json]
+    [--selector ".target-card"] [--dpr 2] [--full-page] \
+    [--mock ui-align-output/mock.json] \
+    [--hide ".floating-cart"] [--eval "/* toggle component state */"] \
+    [--crop 0,0,718,128]
   ```
+  *(Routes in `mock.json` match **top-to-bottom**: put specific API paths first and catch-all fallbacks like `**/api/**` last. Output is always lossless high-DPI PNG.)*
 - **If Comparing a Single Module (Skip for Whole Page!)**:
   1. If the design is a full page, run `grid` → `crop --band y1,y2` (preferred full-width band to preserve left/right margins) or `--rect x,y,w,h [--trim]` with `--preview` to get `design-mod.png`.
   2. If the actual screenshot is a full page, locate & crop the matching module automatically:
@@ -128,38 +135,43 @@ Record `width`, `height`, `theme` (`light`/`dark`), and distinguish **logical ca
   3. **Visually inspect `preview.png`** to confirm the green box accurately frames the same module before proceeding! Full rules in [references/module-cropping.md](./references/module-cropping.md).
 
 ### Step 4: Generate Red-Blue Overlay Comparison Bundle
-Run `diff` (default `--mode all` generates all 5 comparison views in one pass into the repository's `ui-align-output/` directory):
+Run `diff` (default `--mode all` generates all 5 lossless PNG comparison views in one pass into the repository's `ui-align-output/` directory, with built-in **Completion Gate `--min-match 90 --max-shift 3`**):
 ```bash
 npx -y @xh36/ui-align diff <design.png> <actual.png> \
   -o ui-align-output/diff \
+  [--min-match 90] [--max-shift 3] \
   [--ignore-rect x,y,w,h] \
   --json
 ```
 This outputs:
 - `overlay.png` (**Primary view**): Matched areas in muted neutral grayscale; **Red** = Design, **Blue** = Actual, **Purple** = Color/opacity mismatch at the same position.
-- `annotated.png`: Same Red-Blue overlay with numbered bounding boxes (`#1`, `#2`, ...) matching the JSON `regions[]` IDs.
-- `side-by-side.png`: 3-panel `[Design | Red-Blue Overlay | Actual]` with legend bar.
+- `annotated.png`: Same Red-Blue overlay with numbered bounding boxes (`#1`, `#2`, ...) matching the JSON `regions[]` IDs and a `PASS` / `FAIL (<90%)` gate badge.
+- `side-by-side.png`: 3-panel `[Design | Red-Blue Overlay | Actual]` with legend bar and `PASS` / `FAIL` gate badge.
 - `blend.png`: Classic full-image Red-Blue Multiply/Screen ghosting without threshold filtering.
 - `diff-only.png`: Clean canvas showing only mismatched pixels.
+- JSON `regions[].shift`: Built-in per-region `{ dx, dy, confidence }` pixel offset diagnosis (`+dx` = Actual is right of Design → move left; `+dy` = Actual is below Design → move up), eliminating ad-hoc measurement scripts.
+- JSON `gate`: `{ passed, minMatch, maxShift, actualMatch, maxObservedShift, reasons }` enforcing the ≥ 90% completion gate.
 
-*(To generate only one specific mode, pass `--mode overlay|blend|diff-only|side-by-side|annotated -o path.png`.)*
+*(To generate only one specific mode, pass `--mode overlay|blend|diff-only|side-by-side|annotated -o path.png`. Pass `--strict-gate` to also exit with code 2 when `gate.passed === false`.)*
 
 ### Step 5: Diagnose Visually & Fix in Priority Order
-1. Inspect `warnings` in the JSON output first (if there is a width/DPR mismatch warning, fix viewport/DPR and re-capture before editing CSS!).
-2. Open and visually inspect `annotated.png` (and `side-by-side.png` / `blend.png` if needed) alongside the JSON `regions[]` coordinates.
+1. Inspect `warnings` and `gate` in the JSON output first (if there is a width/DPR mismatch warning, fix viewport/DPR and re-capture before editing CSS!).
+2. Open and visually inspect `annotated.png` (and `side-by-side.png` / `blend.png` if needed) alongside each region's `regions[].shift` (`dx`, `dy`) and `summary`.
 3. Read [references/reading-red-blue-diff.md](./references/reading-red-blue-diff.md) for interpreting Red/Blue directional shifts and prioritizing CSS fixes:
    - Fix **Layout & Container Geometry** first → **Spacing & Alignment** → **Typography (size / line-height / weight)** → **Colors / Borders / Radius / Shadows**.
 
-### Step 6: Re-Capture, Strict Visual Gate & Preserve Diff Artifacts
+### Step 6: Re-Capture, Hard 90% Completion Gate & Preserve Diff Artifacts
 1. After editing code, re-capture `ui-align-output/actual.png` (re-crop with `locate` if module-level) and re-run `ui-align diff`.
-2. **Strict Completion Gate (不可敷衍收工红线)**:
-   - **Do NOT claim completion** while the Red-Blue overlay still shows obvious (> 3–4px) horizontal or vertical ghosting on:
+2. **Hard Completion Gate — Minimum 90% Match Rate (强制完成判定红线，最低 ≥ 90%)**:
+   - **MANDATORY GATE**: You MUST verify **`gate.passed === true`** (`matchRate >= 90%` AND every region shift `<= 3px`) before declaring the task complete!
+   - **Do NOT claim completion** while `gate.passed === false` (`matchRate < 90%` or the `side-by-side.png` badge shows `FAIL`) OR while the Red-Blue overlay still shows obvious (> 3px) horizontal or vertical ghosting on:
      - Card/container left-right outer/inner padding (`margin` / `padding` — e.g. left edges consistently blue-left/red-right, or right-aligned labels red-left/blue-right)
      - Icon, star, or badge rows visibly shifted horizontally or vertically
      - Progressive left-to-right text drift along a line (proves wrong `font-size`, `font-weight`, `letter-spacing`, or full-width vs half-width punctuation like `（）` vs ` ()`)
      - Thumbnail/image grid widths, outer edges, or inter-item gaps
-   - **Anti-Rationalization Rule**: Never wave away real 8–20px layout/spacing/punctuation/font-size offsets as "offline font fallback" or "inherited margin". Fix every measurable CSS/layout/punctuation/weight discrepancy and re-run `ui-align diff` until only negligible 1–2px sub-pixel anti-aliasing or unmockable photo texture remains (typically ≥ 95–99% on mocked UI).
-   - If a genuine blocker prevents resolving a residual difference (e.g. a remote custom font cannot be loaded in an offline preview, or product copy intentionally differs), explicitly report the exact remaining pixel offset rather than claiming the overlay is aligned.
+     - Unaligned interactive states (e.g. collapsed vs expanded tip row — use `--click`, `--eval`, or temporary mock state + clean revert rather than giving up on aligning that area!)
+   - **Anti-Rationalization Rule**: Never wave away a `< 90%` `matchRate` or real `4–20px` layout/spacing/punctuation/font-size offsets as "font fallback", "JPEG noise", or "background wave stretch". Follow `regions[].shift` (`dx`, `dy`), fix every measurable CSS/layout/punctuation/weight discrepancy, and iterate until `gate.passed === true` (`matchRate >= 90%`, typically 95–99% on crisp mocked PNGs).
+   - **Escalation Instead of Silent Early Exit**: If after genuine CSS fixes `matchRate` is still `< 90%` due to an unresolvable non-CSS blocker (e.g. missing licensed font, low-res compressed JPEG design, or dynamic user photo), **do NOT silently declare completion** — show the exact `matchRate`, `gate.reasons`, `regions[].shift`, and `side-by-side.png` to the user and ask whether to adjust the target or provide a clean PNG/asset before closing.
 3. **Preserve Comparison Images in the Repository (不要主动删除对比图!)**:
    - **Keep all generated Red-Blue diff images and screenshots** in the target repository's `ui-align-output/` directory (e.g. `ui-align-output/diff/side-by-side.png`, `overlay.png`, `annotated.png`, `blend.png`, `diff-only.png`) and provide clickable file paths in your final reply so the user can visually inspect them.
    - **NEVER automatically delete `ui-align-output/`** — only remove it when the user explicitly asks to delete/clean up the comparison images!

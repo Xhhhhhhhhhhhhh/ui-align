@@ -262,12 +262,77 @@ export async function alignImages(
   }
 
   let scaleApplied = 1;
+  let scaledTarget: 'design' | 'actual' | 'none' = 'none';
+  let designPipeline = sharp(designAbs).rotate();
   let actualPipeline = sharp(actualAbs).rotate();
+  let alignedDesignW = dW;
+  let alignedDesignH = dH;
   let alignedActualW = aW;
   let alignedActualH = aH;
 
-  if ((fit === 'auto' || fit === 'scale-to-design') && aW !== dW) {
+  const designFormat = designMeta.format ?? 'unknown';
+  const actualFormat = actualMeta.format ?? 'unknown';
+
+  if (designFormat === 'jpeg' || designFormat === 'jpg') {
+    warnings.push(
+      `Design image is lossy JPEG (${dW}x${dH}): compression ringing around text edges can lower matchRate. Prefer lossless @2x/@3x PNG design exports for highest accuracy.`
+    );
+  }
+
+  if (fit === 'auto' && aW !== dW) {
+    // Always preserve the HIGHER resolution so crisp @2x/@3x screenshots are never degraded by downsampling
+    if (dW >= aW) {
+      scaleApplied = dW / aW;
+      scaledTarget = 'actual';
+      const isCleanScaleUp =
+        scaleApplied > 1 && Math.abs(scaleApplied - Math.round(scaleApplied)) < 0.02;
+
+      if (isCleanScaleUp) {
+        warnings.push(
+          `DPR mismatch detected: design=${dW}x${dH}, actual=${aW}x${aH} (~${Math.round(scaleApplied)}x). ` +
+            `Proportionally upscaled actual to high-res width ${dW}px without stretching. For pixel-exact results, re-capture at matching deviceScaleFactor.`
+        );
+      } else {
+        warnings.push(
+          `Width mismatch: design=${dW}x${dH}, actual=${aW}x${aH}. ` +
+            `Proportionally upscaled actual by ${scaleApplied.toFixed(3)}x to width ${dW}px (no distortion). Recommend matching viewport width before re-capturing.`
+        );
+      }
+
+      alignedActualW = dW;
+      alignedActualH = Math.max(1, Math.round(aH * scaleApplied));
+      actualPipeline = actualPipeline.resize(alignedActualW, alignedActualH, {
+        fit: 'fill',
+        kernel: sharp.kernel.lanczos3,
+      });
+    } else {
+      scaleApplied = aW / dW;
+      scaledTarget = 'design';
+      const isCleanScaleUp =
+        scaleApplied > 1 && Math.abs(scaleApplied - Math.round(scaleApplied)) < 0.02;
+
+      if (isCleanScaleUp) {
+        warnings.push(
+          `DPR mismatch detected: design=${dW}x${dH} is lower resolution than actual=${aW}x${aH} (~${Math.round(scaleApplied)}x). ` +
+            `Preserved crisp actual resolution and proportionally upscaled design to ${aW}px (no downsampling loss). Prefer exporting @2x/@3x PNG designs.`
+        );
+      } else {
+        warnings.push(
+          `Width mismatch: design=${dW}x${dH} is narrower than actual=${aW}x${aH}. ` +
+            `Preserved high-res actual and proportionally upscaled design by ${scaleApplied.toFixed(3)}x to width ${aW}px (no downsampling loss).`
+        );
+      }
+
+      alignedDesignW = aW;
+      alignedDesignH = Math.max(1, Math.round(dH * scaleApplied));
+      designPipeline = designPipeline.resize(alignedDesignW, alignedDesignH, {
+        fit: 'fill',
+        kernel: sharp.kernel.lanczos3,
+      });
+    }
+  } else if (fit === 'scale-to-design' && aW !== dW) {
     scaleApplied = dW / aW;
+    scaledTarget = 'actual';
     const inverseRatio = aW / dW;
     const isCleanScaleUp =
       scaleApplied > 1 && Math.abs(scaleApplied - Math.round(scaleApplied)) < 0.02;
@@ -301,20 +366,20 @@ export async function alignImages(
     );
   }
 
-  const targetW = Math.max(dW, alignedActualW);
-  const targetH = Math.max(dH, alignedActualH);
+  const targetW = Math.max(alignedDesignW, alignedActualW);
+  const targetH = Math.max(alignedDesignH, alignedActualH);
 
-  if (dH !== alignedActualH) {
-    const diffH = Math.abs(dH - alignedActualH);
-    const taller = dH > alignedActualH ? 'design' : 'actual';
+  if (alignedDesignH !== alignedActualH) {
+    const diffH = Math.abs(alignedDesignH - alignedActualH);
+    const taller = alignedDesignH > alignedActualH ? 'design' : 'actual';
     warnings.push(
-      `Height mismatch: design=${dH}px vs actual=${alignedActualH}px (${taller} is ${diffH}px taller). ` +
+      `Height mismatch: design=${alignedDesignH}px vs actual=${alignedActualH}px (${taller} is ${diffH}px taller). ` +
         `Top-left aligned on ${targetW}x${targetH} canvas without vertical stretching.`
     );
   }
 
   const [designBuf, actualBuf] = await Promise.all([
-    decodeToRawRgba(sharp(designAbs).rotate(), targetW, targetH, padBg),
+    decodeToRawRgba(designPipeline, targetW, targetH, padBg),
     decodeToRawRgba(actualPipeline, targetW, targetH, padBg),
   ]);
 
@@ -325,10 +390,13 @@ export async function alignImages(
     actual: actualBuf,
     designOriginal: { width: dW, height: dH },
     actualOriginal: { width: aW, height: aH },
-    designBounds: { width: dW, height: dH },
+    designBounds: { width: alignedDesignW, height: alignedDesignH },
     actualBounds: { width: alignedActualW, height: alignedActualH },
     theme: detectedTheme,
     scaleApplied,
+    scaledTarget,
+    designFormat,
+    actualFormat,
     warnings,
   };
 }

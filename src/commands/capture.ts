@@ -1,5 +1,6 @@
 import pc from 'picocolors';
 import { capturePage } from '../core/capture.js';
+import { parseRectString } from '../core/cropper.js';
 
 export interface CaptureCommandOptions {
   output: string;
@@ -17,7 +18,10 @@ export interface CaptureCommandOptions {
   seedRandom?: string;
   mock?: string;
   css?: string;
+  hide?: string[];
   click?: string[];
+  eval?: string[];
+  crop?: string;
   executablePath?: string;
   timeout?: string;
   json: boolean;
@@ -44,7 +48,10 @@ export async function runCaptureCommand(
     randomSeed: opts.seedRandom ? Number(opts.seedRandom) : undefined,
     mockFile: opts.mock,
     css: opts.css,
+    hideSelectors: opts.hide,
     clicks: opts.click,
+    evalScripts: opts.eval,
+    crop: opts.crop ? parseRectString(opts.crop) : undefined,
     executablePath: opts.executablePath,
     timeout: opts.timeout ? Number(opts.timeout) : undefined,
   });
@@ -74,6 +81,10 @@ export async function runCaptureCommand(
   console.log(
     `  Output PNG:  ${result.actualImageDimensions.width}x${result.actualImageDimensions.height}`
   );
+  if (result.cropApplied) {
+    const c = result.cropApplied;
+    console.log(`  Crop rect:   [${c.x}, ${c.y}, ${c.width}x${c.height}]`);
+  }
   if (result.appliedMocks > 0) {
     console.log(`  Mock routes: ${result.appliedMocks} intercepted`);
   }

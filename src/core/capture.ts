@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
+import sharp from 'sharp';
+import { parseRectString, type Rect } from './cropper.js';
 import { inspectImage } from './image-loader.js';
 
 export interface MockRouteRule {
@@ -21,7 +23,10 @@ export interface CaptureMockConfig {
   sessionStorage?: Record<string, string>;
   routes?: MockRouteRule[];
   css?: string;
+  hideSelectors?: string[];
   click?: string[];
+  eval?: string | string[];
+  crop?: string | Rect;
   waitFor?: string;
   waitMs?: number;
 }
@@ -43,7 +48,10 @@ export interface CaptureOptions {
   randomSeed?: number;
   mockFile?: string;
   css?: string;
+  hideSelectors?: string[];
   clicks?: string[];
+  evalScripts?: string[];
+  crop?: Rect;
   executablePath?: string;
   timeout?: number;
 }
@@ -56,9 +64,19 @@ export interface CaptureResult {
   fullPage: boolean;
   selector?: string;
   elementBoundingBox?: { x: number; y: number; width: number; height: number };
+  cropApplied?: Rect;
   executablePath: string;
   actualImageDimensions: { width: number; height: number };
   appliedMocks: number;
+}
+
+/**
+ * Playwright evaluates `page.route()` handlers in LIFO order (last registered runs first).
+ * Reverse user-declared routes when registering so top-to-bottom priority works intuitively
+ * (specific routes at the top win over catch-all fallbacks like `**\/api\/**` at the bottom).
+ */
+export function orderRoutesForPlaywright(routes: MockRouteRule[]): MockRouteRule[] {
+  return [...routes].reverse();
 }
 
 const SYSTEM_BROWSER_CANDIDATES: Record<string, string[]> = {
@@ -177,7 +195,8 @@ export async function capturePage(
 
   const finalWidth = width ?? 1440;
   const finalHeight = height ?? 900;
-  const finalDpr = dpr ?? 1;
+  // Default to crisp 2x Retina capture when no explicit DPR or design image is supplied
+  const finalDpr = dpr ?? 2;
   const fullPage = options.fullPage ?? false;
   const disableAnimations = options.disableAnimations ?? true;
   const hideScrollbars = options.hideScrollbars ?? true;
@@ -235,7 +254,8 @@ export async function capturePage(
 
     let appliedMocks = 0;
     if (mockConfig.routes && mockConfig.routes.length > 0) {
-      for (const rule of mockConfig.routes) {
+      const orderedRoutes = orderRoutesForPlaywright(mockConfig.routes);
+      for (const rule of orderedRoutes) {
         let bodyStr: string | Buffer = '';
         let contentType = rule.contentType ?? 'application/json; charset=utf-8';
 
@@ -281,16 +301,20 @@ export async function capturePage(
         'html, body { scrollbar-width: none !important; } ::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }'
       );
     }
+    const hideSelectors = [
+      ...(mockConfig.hideSelectors ?? []),
+      ...(options.hideSelectors ?? []),
+    ];
+    for (const sel of hideSelectors) {
+      cssBlocks.push(
+        `${sel} { display: none !important; visibility: hidden !important; opacity: 0 !important; }`
+      );
+    }
     if (mockConfig.css) cssBlocks.push(mockConfig.css);
     if (options.css) cssBlocks.push(options.css);
 
     if (cssBlocks.length > 0) {
       await page.addStyleTag({ content: cssBlocks.join('\n') });
-    }
-
-    const clicks = [...(mockConfig.click ?? []), ...(options.clicks ?? [])];
-    for (const selector of clicks) {
-      await page.locator(selector).first().click({ timeout });
     }
 
     const waitForSelector = options.waitFor ?? mockConfig.waitFor;
@@ -299,6 +323,23 @@ export async function capturePage(
         state: 'visible',
         timeout,
       });
+    }
+
+    const clicks = [...(mockConfig.click ?? []), ...(options.clicks ?? [])];
+    for (const selector of clicks) {
+      await page.locator(selector).first().click({ timeout });
+    }
+
+    const mockEvals =
+      typeof mockConfig.eval === 'string'
+        ? [mockConfig.eval]
+        : (mockConfig.eval ?? []);
+    const evalScripts = [...mockEvals, ...(options.evalScripts ?? [])];
+    for (const script of evalScripts) {
+      await page.evaluate(async (code) => {
+        const fn = new Function(`return (async () => { ${code} })()`);
+        await fn();
+      }, script);
     }
 
     // Wait for web fonts & images to settle
@@ -330,6 +371,8 @@ export async function capturePage(
       | { x: number; y: number; width: number; height: number }
       | undefined;
 
+    // Always capture lossless PNG at full physical device pixel ratio (scale: 'device')
+    let rawPng: Buffer;
     if (options.selector) {
       const target = page.locator(options.selector).first();
       await target.waitFor({ state: 'visible', timeout });
@@ -342,16 +385,44 @@ export async function capturePage(
           height: Math.round(box.height),
         };
       }
-      await target.screenshot({
-        path: absOut,
+      rawPng = await target.screenshot({
+        type: 'png',
+        scale: 'device',
         animations: disableAnimations ? 'disabled' : 'allow',
       });
     } else {
-      await page.screenshot({
-        path: absOut,
+      rawPng = await page.screenshot({
+        type: 'png',
+        scale: 'device',
         fullPage,
         animations: disableAnimations ? 'disabled' : 'allow',
       });
+    }
+
+    const cropRect: Rect | undefined =
+      options.crop ??
+      (mockConfig.crop
+        ? typeof mockConfig.crop === 'string'
+          ? parseRectString(mockConfig.crop)
+          : mockConfig.crop
+        : undefined);
+
+    let cropApplied: Rect | undefined;
+    if (cropRect) {
+      const meta = await sharp(rawPng).metadata();
+      const srcW = meta.width ?? 1;
+      const srcH = meta.height ?? 1;
+      const x = Math.max(0, Math.min(srcW - 1, cropRect.x));
+      const y = Math.max(0, Math.min(srcH - 1, cropRect.y));
+      const w = Math.max(1, Math.min(srcW - x, cropRect.width));
+      const h = Math.max(1, Math.min(srcH - y, cropRect.height));
+      cropApplied = { x, y, width: w, height: h };
+      await sharp(rawPng)
+        .extract({ left: x, top: y, width: w, height: h })
+        .png({ compressionLevel: 6, adaptiveFiltering: true, palette: false })
+        .toFile(absOut);
+    } else {
+      await fsp.writeFile(absOut, rawPng);
     }
 
     const outInfo = await inspectImage(absOut);
@@ -364,6 +435,7 @@ export async function capturePage(
       fullPage,
       ...(options.selector ? { selector: options.selector } : {}),
       ...(elementBoundingBox ? { elementBoundingBox } : {}),
+      ...(cropApplied ? { cropApplied } : {}),
       executablePath,
       actualImageDimensions: { width: outInfo.width, height: outInfo.height },
       appliedMocks,

@@ -179,7 +179,9 @@ export async function renderCoordinateGrid(
     `<svg xmlns="http://www.w3.org/2000/svg" width="${totalW}" height="${totalH}" viewBox="0 0 ${totalW} ${totalH}">${elements.join('')}</svg>`
   );
 
-  const sourcePng = await imgPipeline.png().toBuffer();
+  const sourcePng = await imgPipeline
+    .png({ compressionLevel: 6, adaptiveFiltering: true, palette: false })
+    .toBuffer();
   await fsp.mkdir(path.dirname(absOut), { recursive: true });
   await sharp({
     create: {
@@ -193,7 +195,7 @@ export async function renderCoordinateGrid(
       { input: sourcePng, top: margin, left: margin },
       { input: svg, top: 0, left: 0 },
     ])
-    .png()
+    .png({ compressionLevel: 6, adaptiveFiltering: true, palette: false })
     .toFile(absOut);
 
   return {
@@ -268,7 +270,7 @@ export async function renderCropPreview(
 
   await base
     .composite([{ input: svg, top: 0, left: 0 }])
-    .png()
+    .png({ compressionLevel: 6, adaptiveFiltering: true, palette: false })
     .toFile(absPreview);
 }
 
@@ -410,7 +412,7 @@ export async function cropImage(
       width: rect.width,
       height: rect.height,
     })
-    .png()
+    .png({ compressionLevel: 6, adaptiveFiltering: true, palette: false })
     .toFile(absOut);
 
   let previewOut: string | undefined;
